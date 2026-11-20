@@ -252,7 +252,10 @@ public partial class MainViewModel : ObservableObject
         }
 
         if (action == ClockAction.Done)
+        {
+            ReloadProjects();
             Refresh();
+        }
     }
 
     [RelayCommand]
@@ -342,6 +345,7 @@ public partial class MainViewModel : ObservableObject
         if (_clock.SessionElapsedSeconds(now) <= ThresholdSeconds)
         {
             _clock.MoveSessionToProject(value, now);
+            ReloadProjects();
             Refresh();
             return;
         }
@@ -358,6 +362,7 @@ public partial class MainViewModel : ObservableObject
             _clock.MoveSessionToProject(value, now);
         else
             _clock.RestartSessionOnProject(value, now);
+        ReloadProjects();
         Refresh();
     }
 
@@ -479,7 +484,7 @@ public partial class MainViewModel : ObservableObject
                 stoppedAt,
                 stoppedSeconds,
                 _store.ListBreakReasons(),
-                _store.Settings.Projects,
+                _store.Settings.Projects.Where(project => project.Enabled).ToList(),
                 startNewSession: startNewSession || (!endingSession && _clock.IsSessionComplete),
                 forgetReason: ForgetSavedBreakReason);
             if (reason?.Project is null && !string.IsNullOrWhiteSpace(reason?.Text))
@@ -501,10 +506,14 @@ public partial class MainViewModel : ObservableObject
         _suppress++;
         try
         {
-            var selectedId = _clock.State.Session?.ProjectId ?? SelectedProject?.Id;
+            var sessionProjectId = _clock.State.Session?.ProjectId;
+            var selectedId = sessionProjectId ?? SelectedProject?.Id;
             Projects.Clear();
             foreach (var project in _store.Settings.Projects)
-                Projects.Add(project);
+            {
+                if (project.Enabled || project.Id == sessionProjectId)
+                    Projects.Add(project);
+            }
 
             if (selectedId is not null && Projects.All(project => project.Id != selectedId) && _clock.State.Session is { } session)
             {
@@ -576,18 +585,20 @@ public partial class MainViewModel : ObservableObject
         _ = now;
         var settings = _store.Settings;
         ShowRingLabels = ShowDailyOverview;
+        var enabled = settings.Projects.Where(project => project.Enabled).ToList();
         var includedIds = OverviewProjects.Where(item => item.IncludeInRing).Select(item => item.Id).ToHashSet();
         var included = OverviewProjects.Count == 0
-            ? settings.Projects.ToList()
-            : settings.Projects.Where(project => includedIds.Contains(project.Id)).ToList();
+            ? enabled
+            : enabled.Where(project => includedIds.Contains(project.Id)).ToList();
         var chartIds = included.Select(project => project.Id).ToHashSet();
         var overviewSlices = slices.Where(slice => chartIds.Contains(slice.ProjectId)).ToList();
         RingSegments = ShowDailyOverview || SelectedProject is null
             ? DailyRingBuilder.BuildOverview(included, overviewSlices, settings.DailyGoalHours)
             : DailyRingBuilder.BuildSelected(SelectedProject, slices.Where(slice => slice.ProjectId == SelectedProject.Id).Sum(slice => slice.Seconds), settings.DailyGoalHours);
 
+        var disabledIds = settings.Projects.Where(project => !project.Enabled).Select(project => project.Id).ToHashSet();
         var completed = ShowDailyOverview || SelectedProject is null
-            ? slices.Sum(slice => slice.Seconds)
+            ? slices.Where(slice => !disabledIds.Contains(slice.ProjectId)).Sum(slice => slice.Seconds)
             : slices.Where(slice => slice.ProjectId == SelectedProject.Id).Sum(slice => slice.Seconds);
         CompletedText = TimeMath.FormatCompleted(completed);
         OnPropertyChanged(nameof(RingSegments));
@@ -915,7 +926,7 @@ public partial class MainViewModel : ObservableObject
     {
         var visible = OverviewProjects.ToDictionary(item => item.Id, item => item.IncludeInRing);
         OverviewProjects.Clear();
-        foreach (var project in _store.Settings.Projects)
+        foreach (var project in _store.Settings.Projects.Where(project => project.Enabled))
             OverviewProjects.Add(new OverviewProjectItem(project, visible.GetValueOrDefault(project.Id, true), ApplyOverviewProjectFilter));
     }
 

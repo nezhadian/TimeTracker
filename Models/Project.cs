@@ -7,4 +7,5 @@ public sealed class Project
     public string Color { get; set; } = "#2EE59D";
     public int SessionLengthMinutes { get; set; }
     public double? DailyGoalHours { get; set; }
+    public bool Enabled { get; set; } = true;
 }

@@ -21,7 +21,7 @@ public sealed partial class SettingsWindow : Window
     public SettingsWindow(TimeStore store, bool firstRun, string? activeProjectId, bool projectsOnly = false)
     {
         InitializeComponent();
-        WindowHelper.Configure(this, 640, 520, 480, 320);
+        WindowHelper.Configure(this, 760, 520, 560, 320);
         _projectsOnly = projectsOnly;
         _firstRun = firstRun;
         _viewModel = new SettingsViewModel(store, firstRun, activeProjectId);

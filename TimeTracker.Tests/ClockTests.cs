@@ -384,11 +384,47 @@ public class ClockTests : IDisposable
         Assert.Equal("#2EE59D", project.Color);
         Assert.Null(project.DailyGoalHours);
         Assert.Equal(40, project.SessionLengthMinutes);
+        Assert.True(project.Enabled);
         Assert.Equal(40, store.Settings.SessionLengthMinutes);
         Assert.Equal(3, store.Settings.ReasonThresholdMinutes);
         Assert.Equal(12, store.Settings.DailyGoalHours);
         Assert.False(store.Settings.ShowDailyOverview);
         Assert.Empty(store.Settings.BreakReasons);
+    }
+
+    [Fact]
+    public void Projects_saved_before_the_enabled_flag_stay_on()
+    {
+        var folder = Path.Combine(_folder, "legacy");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "settings.json"), """
+        {
+          "projects": [
+            { "id": "alpha", "name": "Alpha", "color": "#3B82F6", "sessionLengthMinutes": 40 }
+          ]
+        }
+        """);
+
+        var store = new TimeStore();
+        store.UseFolder(folder, TrackerSettings.CreateDefault(), rememberPath: false);
+        Assert.True(Assert.Single(store.Settings.Projects).Enabled);
+    }
+
+    [Fact]
+    public void Turning_a_project_off_keeps_its_logged_time()
+    {
+        var start = Local(10, 0);
+        _clock.StartSession(_beta, 40 * 60, start);
+        Assert.Equal(ClockAction.Done, _clock.EndSession(start.AddMinutes(5), "done", 0));
+        _beta.Enabled = false;
+        _store.SaveSettings(_store.Settings);
+
+        var reloaded = new TimeStore();
+        reloaded.UseFolder(_folder, TrackerSettings.CreateDefault(), rememberPath: false);
+        Assert.False(reloaded.Settings.Projects.Single(project => project.Id == "beta").Enabled);
+        Assert.True(reloaded.Settings.Projects.Single(project => project.Id == "alpha").Enabled);
+        var day = reloaded.LoadDay(DateOnly.FromDateTime(start.LocalDateTime));
+        Assert.Equal(5 * 60, Assert.Single(day.Slices, slice => slice.ProjectId == "beta").Seconds);
     }
 
     [Fact]

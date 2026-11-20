@@ -36,7 +36,7 @@
 
         <StackPanel x:Name="ProjectSettings" Spacing="8" Margin="0,18,0,0">
           <TextBlock Text="Projects" Style="{ThemeResource SubtitleTextBlockStyle}"/>
-          <TextBlock Text="Focus minutes is the session length for that project. Leave a project's goal empty to count it only against the daily goal. At least one project stays."
+          <TextBlock Text="Focus minutes is the session length for that project. Leave a project's goal empty to count it only against the daily goal. Turn a project off to hide it from the timer and the daily overview. Its history stays. At least one project stays on."
                      Style="{ThemeResource CaptionTextBlockStyle}" TextWrapping="Wrap"/>
 
           <ItemsControl ItemsSource="{Binding Projects}">
@@ -49,6 +49,7 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="72"/>
                     <ColumnDefinition Width="80"/>
+                    <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
                   </Grid.ColumnDefinitions>
                   <Button Click="Swatch_Click" ToolTipService.ToolTip="Choose a color" MinWidth="32">
@@ -66,7 +67,10 @@
                            Text="{Binding GoalText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                            PlaceholderText="goal h"
                            ToolTipService.ToolTip="Daily goal in hours, or empty"/>
-                  <Button Grid.Column="5" Content="Remove"
+                  <CheckBox Grid.Column="5" Content="On" MinWidth="0" VerticalAlignment="Center"
+                            IsChecked="{Binding Enabled, Mode=TwoWay}"
+                            ToolTipService.ToolTip="Show this project in the timer and daily overview"/>
+                  <Button Grid.Column="6" Content="Remove" VerticalAlignment="Center"
                           Command="{Binding DataContext.RemoveProjectCommand, ElementName=Root}"
                           CommandParameter="{Binding}"/>
                 </Grid>

@@ -24,11 +24,15 @@ public partial class ProjectEdit : ObservableObject
     [ObservableProperty]
     private string _sessionLengthText = "40";
 
+    [ObservableProperty]
+    private bool _enabled = true;
+
     public static ProjectEdit From(Project project) => new()
     {
         Id = project.Id,
         Name = project.Name,
         Color = project.Color,
+        Enabled = project.Enabled,
         SessionLengthText = (project.SessionLengthMinutes > 0 ? project.SessionLengthMinutes : 40)
             .ToString(CultureInfo.CurrentCulture),
         GoalText = project.DailyGoalHours?.ToString("0.##", CultureInfo.CurrentCulture) ?? ""
@@ -166,8 +170,15 @@ public partial class SettingsViewModel : ObservableObject
                 Name = name,
                 Color = color,
                 SessionLengthMinutes = sessionLength,
-                DailyGoalHours = goal
+                DailyGoalHours = goal,
+                Enabled = row.Enabled
             });
+        }
+
+        if (savedProjects.All(project => !project.Enabled))
+        {
+            ErrorText = "Keep at least one project turned on.";
+            return false;
         }
 
         if (ActiveProjectId is not null && savedProjects.All(project => project.Id != ActiveProjectId))
