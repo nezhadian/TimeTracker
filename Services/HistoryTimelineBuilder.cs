@@ -166,6 +166,47 @@ public static class HistoryTimelineBuilder
             .ToList();
     }
 
+    public static IReadOnlyList<HistoryStopTotal> BuildStopTotals(IEnumerable<HistoryEvent> events)
+    {
+        var totals = events
+            .Where(item => item.Kind is HistoryEventKind.Pause or HistoryEventKind.Break)
+            .GroupBy(item => (item.Kind, Reason: item.Reason.Trim().ToUpperInvariant()))
+            .Select(group =>
+            {
+                var sample = group.OrderByDescending(item => item.Seconds).ThenBy(item => item.Start).First();
+                var reason = sample.Reason.Trim();
+                var seconds = group.Sum(item => item.Seconds);
+                var count = group.Count();
+                var open = group.Any(item => item.Open);
+                var detail = FormatStopDetail(group.Key.Kind, reason, count, open);
+                return new HistoryStopTotal
+                {
+                    Key = group.Key.Kind + "\u001f" + group.Key.Reason,
+                    Kind = group.Key.Kind,
+                    Label = reason.Length == 0 ? KindName(group.Key.Kind) : reason,
+                    Color = group.Key.Kind == HistoryEventKind.Break ? BreakColor : PauseColor,
+                    Seconds = seconds,
+                    DurationText = TimeMath.FormatShort(seconds),
+                    Detail = detail,
+                    HasDetail = detail.Length > 0,
+                    Count = count,
+                    Open = open
+                };
+            })
+            .OrderByDescending(item => item.Seconds)
+            .ThenBy(item => item.Label, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(item => item.Kind)
+            .ToList();
+
+        var longest = totals.Count == 0 ? 0 : totals[0].Seconds;
+        if (longest <= 0)
+            return totals;
+
+        foreach (var item in totals)
+            item.Share = item.Seconds / (double)longest;
+        return totals;
+    }
+
     static List<HistoryBarSegment> BuildBar(IReadOnlyList<HistoryEvent> events, DateOnly date, DateTimeOffset now)
     {
         var dayStart = TimeMath.LocalDayStart(date);
@@ -280,6 +321,21 @@ public static class HistoryTimelineBuilder
     {
         var text = TimeMath.FormatShort(seconds);
         return open ? text + " · in progress" : text;
+    }
+
+    static string KindName(HistoryEventKind kind)
+        => kind == HistoryEventKind.Break ? "Break" : "Pause";
+
+    static string FormatStopDetail(HistoryEventKind kind, string reason, int count, bool open)
+    {
+        var parts = new List<string>();
+        if (reason.Length > 0)
+            parts.Add(KindName(kind));
+        if (count > 1)
+            parts.Add(count.ToString(CultureInfo.CurrentCulture) + " times");
+        if (open)
+            parts.Add("in progress");
+        return string.Join(" · ", parts);
     }
 
     static string FormatToolTip(HistoryEventKind kind, string title, string reason, string range, string duration)

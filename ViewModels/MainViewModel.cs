@@ -39,6 +39,8 @@ public partial class MainViewModel : ObservableObject
 
     public ObservableCollection<HistoryEvent> HistoryEvents { get; } = [];
 
+    public ObservableCollection<HistoryStopTotal> HistoryStops { get; } = [];
+
     public ObservableCollection<HistoryProjectTotal> HistoryProjects { get; } = [];
 
     public ObservableCollection<OverviewProjectItem> HistoryOverviewProjects { get; } = [];
@@ -126,11 +128,25 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private bool _hasHistoryEvents;
 
+    [ObservableProperty]
+    private bool _showStopHistory;
+
+    [ObservableProperty]
+    private bool _hasHistoryStops;
+
     public bool ShowFocus => !ShowHistory;
 
     public bool HasHistoryDays => HistoryDays.Count > 0;
 
     public bool ShowEmptyDayLog => SelectedHistoryDay is not null && !HasHistoryEvents;
+
+    public bool ShowAllHistoryLogs => HasHistoryEvents && !ShowStopHistory;
+
+    public bool ShowStopHistoryLogs => HasHistoryEvents && ShowStopHistory;
+
+    public bool ShowStopChart => ShowStopHistoryLogs && HasHistoryStops;
+
+    public bool ShowEmptyStopLog => ShowStopHistoryLogs && !HasHistoryStops;
 
     public bool HasSelectedHistoryDay => SelectedHistoryDay is not null;
 
@@ -361,7 +377,20 @@ public partial class MainViewModel : ObservableObject
         LoadTimeline();
     }
 
-    partial void OnHasHistoryEventsChanged(bool value) => OnPropertyChanged(nameof(ShowEmptyDayLog));
+    partial void OnHasHistoryEventsChanged(bool value) => NotifyHistoryLogVisibility();
+
+    partial void OnShowStopHistoryChanged(bool value) => NotifyHistoryLogVisibility();
+
+    partial void OnHasHistoryStopsChanged(bool value) => NotifyHistoryLogVisibility();
+
+    void NotifyHistoryLogVisibility()
+    {
+        OnPropertyChanged(nameof(ShowEmptyDayLog));
+        OnPropertyChanged(nameof(ShowAllHistoryLogs));
+        OnPropertyChanged(nameof(ShowStopHistoryLogs));
+        OnPropertyChanged(nameof(ShowStopChart));
+        OnPropertyChanged(nameof(ShowEmptyStopLog));
+    }
 
     partial void OnShowDailyOverviewChanged(bool value)
     {
@@ -747,12 +776,14 @@ public partial class MainViewModel : ObservableObject
 
         HistorySummaryText = HistoryTimelineBuilder.Build(day, now).SummaryText;
         BindHistoryRings(day);
+        SyncHistoryStops();
     }
 
     void LoadTimeline()
     {
         HistoryEvents.Clear();
         HistoryProjects.Clear();
+        HistoryStops.Clear();
         HistoryBarItems = [];
         HistoryOverviewSegments = [];
         _historyStamp = "";
@@ -765,6 +796,7 @@ public partial class MainViewModel : ObservableObject
                 ? "Select a day to see its log."
                 : "No days logged yet.";
             HasHistoryEvents = false;
+            HasHistoryStops = false;
             HistoryOverviewProjects.Clear();
             HistoryGoalHoursNumber = TimeMath.FormatGoalNumber(_store.Settings.DailyGoalHours);
             OnPropertyChanged(nameof(HistoryBarItems));
@@ -784,9 +816,57 @@ public partial class MainViewModel : ObservableObject
         HistoryBarItems = view.BarSegments;
         HasHistoryEvents = HistoryEvents.Count > 0;
         _historyStamp = HistoryTimelineBuilder.Stamp(day);
+        SyncHistoryStops();
         SyncHistoryOverviewProjects(ProjectsForDay(day));
         BindHistoryRings(day);
         OnPropertyChanged(nameof(HistoryBarItems));
+    }
+
+    void SyncHistoryStops()
+    {
+        var next = HistoryTimelineBuilder.BuildStopTotals(HistoryEvents);
+        var incoming = next.Select(item => item.Key).ToHashSet(StringComparer.Ordinal);
+        for (var i = HistoryStops.Count - 1; i >= 0; i--)
+        {
+            if (!incoming.Contains(HistoryStops[i].Key))
+                HistoryStops.RemoveAt(i);
+        }
+
+        var byKey = HistoryStops.ToDictionary(item => item.Key, StringComparer.Ordinal);
+        foreach (var item in next)
+        {
+            if (!byKey.TryGetValue(item.Key, out var current))
+            {
+                HistoryStops.Add(item);
+                continue;
+            }
+
+            current.Seconds = item.Seconds;
+            current.DurationText = item.DurationText;
+            current.Share = item.Share;
+            current.Detail = item.Detail;
+            current.HasDetail = item.HasDetail;
+            current.Count = item.Count;
+            current.Open = item.Open;
+        }
+
+        for (var target = 0; target < next.Count; target++)
+        {
+            var index = -1;
+            for (var i = 0; i < HistoryStops.Count; i++)
+            {
+                if (HistoryStops[i].Key == next[target].Key)
+                {
+                    index = i;
+                    break;
+                }
+            }
+
+            if (index >= 0 && index != target)
+                HistoryStops.Move(index, target);
+        }
+
+        HasHistoryStops = HistoryStops.Count > 0;
     }
 
     HistoryDayItem CreateDayItem(DateOnly date, DateOnly today, DateTimeOffset now)

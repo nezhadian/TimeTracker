@@ -54,6 +54,35 @@ public sealed class HistoryBarSegment
     public string ToolTip { get; init; } = "";
 }
 
+public sealed partial class HistoryStopTotal : ObservableObject
+{
+    public string Key { get; init; } = "";
+    public HistoryEventKind Kind { get; init; }
+    public string Label { get; init; } = "";
+    public string Color { get; init; } = "#94A3B8";
+
+    [ObservableProperty]
+    private long _seconds;
+
+    [ObservableProperty]
+    private string _durationText = "";
+
+    [ObservableProperty]
+    private double _share;
+
+    [ObservableProperty]
+    private string _detail = "";
+
+    [ObservableProperty]
+    private bool _hasDetail;
+
+    [ObservableProperty]
+    private int _count;
+
+    [ObservableProperty]
+    private bool _open;
+}
+
 public sealed class HistoryDayView
 {
     public string DateText { get; init; } = "";

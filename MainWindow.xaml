@@ -421,38 +421,93 @@
                                        Segments="{Binding HistoryBarItems}"
                                        Visibility="{Binding HasHistoryEvents, Converter={StaticResource BoolVis}}"/>
 
-              <ScrollViewer x:Name="HistoryTimelineScroll" Grid.Row="6" VerticalScrollBarVisibility="Auto"
-                            Visibility="{Binding HasHistoryEvents, Converter={StaticResource BoolVis}}">
-                <ItemsControl ItemsSource="{Binding HistoryEvents}" Margin="0,4,0,20">
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                      <Grid Margin="0,0,12,12">
-                        <Grid.ColumnDefinitions>
-                          <ColumnDefinition Width="4"/>
-                          <ColumnDefinition Width="14"/>
-                          <ColumnDefinition Width="*"/>
-                          <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <Border Background="{Binding Color, Converter={StaticResource HexBrush}}" CornerRadius="2"/>
-                        <StackPanel Grid.Column="2">
-                          <TextBlock Text="{Binding TimeRangeText}" Style="{ThemeResource CaptionTextBlockStyle}"/>
-                          <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Margin="0,2,0,0"/>
-                          <TextBlock Text="{Binding Reason}" Margin="0,2,0,0"
-                                     Style="{ThemeResource CaptionTextBlockStyle}" Opacity="0.85"
-                                     Visibility="{Binding HasReason, Converter={StaticResource BoolVis}}"/>
-                        </StackPanel>
-                        <TextBlock Grid.Column="3" Text="{Binding DurationText}"
-                                   VerticalAlignment="Center" Margin="16,0,0,0"/>
-                      </Grid>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-              </ScrollViewer>
+              <Grid Grid.Row="6">
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto"/>
+                  <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
 
-              <TextBlock Grid.Row="6" Text="No activity in this day's log."
-                         Style="{ThemeResource CaptionTextBlockStyle}"
-                         VerticalAlignment="Center" HorizontalAlignment="Center"
-                         Visibility="{Binding ShowEmptyDayLog, Converter={StaticResource BoolVis}}"/>
+                <SelectorBar x:Name="HistoryLogTabs"
+                             Margin="0,8,0,4"
+                             SelectionChanged="HistoryLogTabs_SelectionChanged"
+                             Visibility="{Binding HasHistoryEvents, Converter={StaticResource BoolVis}}">
+                  <SelectorBarItem Text="All" Tag="all" IsSelected="True"/>
+                  <SelectorBarItem Text="Pauses &amp; Breaks" Tag="stops"/>
+                </SelectorBar>
+
+                <ScrollViewer x:Name="HistoryTimelineScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto"
+                              Visibility="{Binding ShowAllHistoryLogs, Converter={StaticResource BoolVis}}">
+                  <ItemsControl ItemsSource="{Binding HistoryEvents}" Margin="0,8,0,20">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <Grid Margin="0,0,12,12">
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="4"/>
+                            <ColumnDefinition Width="14"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                          </Grid.ColumnDefinitions>
+                          <Border Background="{Binding Color, Converter={StaticResource HexBrush}}" CornerRadius="2"/>
+                          <StackPanel Grid.Column="2">
+                            <TextBlock Text="{Binding TimeRangeText}" Style="{ThemeResource CaptionTextBlockStyle}"/>
+                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Margin="0,2,0,0"/>
+                            <TextBlock Text="{Binding Reason}" Margin="0,2,0,0"
+                                       Style="{ThemeResource CaptionTextBlockStyle}" Opacity="0.85"
+                                       Visibility="{Binding HasReason, Converter={StaticResource BoolVis}}"/>
+                          </StackPanel>
+                          <TextBlock Grid.Column="3" Text="{Binding DurationText}"
+                                     VerticalAlignment="Center" Margin="16,0,0,0"/>
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </ScrollViewer>
+
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
+                              Visibility="{Binding ShowStopChart, Converter={StaticResource BoolVis}}">
+                  <StackPanel Margin="0,8,0,20">
+                    <TextBlock Text="Combined by reason · longest first"
+                               Style="{ThemeResource CaptionTextBlockStyle}" Margin="0,0,12,12"/>
+                    <ItemsControl ItemsSource="{Binding HistoryStops}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                          <Grid Margin="0,0,12,16">
+                            <Grid.RowDefinitions>
+                              <RowDefinition Height="Auto"/>
+                              <RowDefinition Height="Auto"/>
+                              <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <Grid.ColumnDefinitions>
+                              <ColumnDefinition Width="*"/>
+                              <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{Binding Label}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                            <TextBlock Grid.Column="1" Text="{Binding DurationText}"
+                                       VerticalAlignment="Center" Margin="16,0,0,0"/>
+                            <TextBlock Grid.Row="1" Grid.ColumnSpan="2"
+                                       Text="{Binding Detail}" Margin="0,2,0,0"
+                                       Style="{ThemeResource CaptionTextBlockStyle}" Opacity="0.85"
+                                       Visibility="{Binding HasDetail, Converter={StaticResource BoolVis}}"/>
+                            <controls:ShareBar Grid.Row="2" Grid.ColumnSpan="2" Height="10" Margin="0,8,0,0"
+                                               Share="{Binding Share}"
+                                               Fill="{Binding Color, Converter={StaticResource HexBrush}}"/>
+                          </Grid>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                </ScrollViewer>
+
+                <TextBlock Grid.Row="1" Text="No pauses or breaks in this day's log."
+                           Style="{ThemeResource CaptionTextBlockStyle}"
+                           VerticalAlignment="Center" HorizontalAlignment="Center"
+                           Visibility="{Binding ShowEmptyStopLog, Converter={StaticResource BoolVis}}"/>
+
+                <TextBlock Grid.Row="1" Text="No activity in this day's log."
+                           Style="{ThemeResource CaptionTextBlockStyle}"
+                           VerticalAlignment="Center" HorizontalAlignment="Center"
+                           Visibility="{Binding ShowEmptyDayLog, Converter={StaticResource BoolVis}}"/>
+              </Grid>
             </Grid>
           </Border>
         </Grid>

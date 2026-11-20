@@ -48,6 +48,12 @@ public sealed partial class MainWindow : Window
             HistoryTimelineScroll.ChangeView(0, 0, null, disableAnimation: true);
     }
 
+    void HistoryLogTabs_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    {
+        var tag = (sender.SelectedItem as SelectorBarItem)?.Tag as string;
+        _viewModel.ShowStopHistory = tag == "stops";
+    }
+
     void EndSession_Click(object sender, RoutedEventArgs e)
     {
         if (_viewModel.EndSessionCommand.IsRunning)
