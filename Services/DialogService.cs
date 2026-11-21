@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Windows.Input;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media;
@@ -46,18 +47,7 @@ public static class DialogService
         Action<string>? forgetReason = null)
     {
         var items = new ObservableCollection<ReasonListItem>();
-        var box = new ComboBox
-        {
-            IsEditable = true,
-            PlaceholderText = "Reason",
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            MinWidth = 320,
-            ItemTemplate = (DataTemplate)XamlReader.Load(ReasonItemTemplateXaml),
-            ItemsSource = items
-        };
-        box.ItemContainerStyle = ComboItemStretchStyle();
-
+        var boxes = new List<ComboBox>();
         foreach (var project in projects ?? [])
             items.Add(ReasonListItem.FromProject(project));
         foreach (var reason in savedReasons ?? [])
@@ -67,39 +57,200 @@ public static class DialogService
             {
                 forgetReason(reason);
                 items.Remove(item!);
-                if (ReferenceEquals(box.SelectedItem, item))
-                    box.SelectedItem = null;
+                foreach (var combo in boxes)
+                {
+                    if (ReferenceEquals(combo.SelectedItem, item))
+                        combo.SelectedItem = null;
+                }
             });
             items.Add(item);
         }
 
+        var template = (DataTemplate)XamlReader.Load(ReasonItemTemplateXaml);
+        var comboStyle = ComboItemStretchStyle();
+        var rows = new List<ReasonRow>();
+        var primaryHost = new Grid();
+        var rowsPanel = new StackPanel { Spacing = 8 };
+        ComboBox? primaryCombo = null;
+        ScrollViewer tableHost = null!;
         var hint = new TextBlock
         {
-            Text = "A reason is required.",
+            Text = StopReasonTimeline.ReasonRequired,
             Foreground = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"],
             Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-            Margin = new Thickness(0, 8, 0, 0)
+            Margin = new Thickness(0, 8, 0, 0),
+            TextWrapping = TextWrapping.Wrap
         };
-
-        StopReasonChoice? Chosen()
+        var note = new TextBlock
         {
-            var typed = box.Text?.Trim() ?? "";
-            if (box.SelectedItem is ReasonListItem { Project: { } project }
-                && (typed.Length == 0 || string.Equals(typed, project.Name, StringComparison.OrdinalIgnoreCase)))
-                return StopReasonChoice.ForProject(project);
-            return typed.Length == 0 ? null : StopReasonChoice.ForText(typed);
+            Text = "The first reason keeps the time that is left.",
+            Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
+            Opacity = 0.85,
+            Margin = new Thickness(0, 8, 0, 0),
+            TextWrapping = TextWrapping.Wrap,
+            Visibility = Visibility.Collapsed
+        };
+        StopReasonChoice? ready = null;
+
+        ComboBox CreateBox()
+        {
+            var combo = new ComboBox
+            {
+                IsEditable = true,
+                PlaceholderText = "Reason",
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                MinWidth = 240,
+                ItemTemplate = template,
+                ItemsSource = items,
+                ItemContainerStyle = comboStyle
+            };
+            combo.SelectionChanged += (_, _) => UpdateHint();
+            combo.Loaded += (_, _) =>
+            {
+                if (FindDescendant<TextBox>(combo) is { } inner)
+                    inner.TextChanged += (_, _) => UpdateHint();
+            };
+            boxes.Add(combo);
+            return combo;
+        }
+
+        ReasonRow CreateRow(bool withTime)
+        {
+            var combo = CreateBox();
+            var grid = new Grid { ColumnSpacing = 8 };
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.Children.Add(combo);
+
+            TextBox? time = null;
+            if (withTime)
+            {
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                time = new TextBox
+                {
+                    PlaceholderText = "Time",
+                    Width = 96,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                ToolTipService.SetToolTip(time, "Minutes, or a start time like 17:18");
+                time.TextChanged += (_, _) => UpdateHint();
+                Grid.SetColumn(time, 1);
+                grid.Children.Add(time);
+            }
+
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var remove = new Button
+            {
+                Width = 32,
+                Height = 32,
+                Padding = new Thickness(0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Content = new FontIcon
+                {
+                    FontFamily = new FontFamily("Segoe MDL2 Assets"),
+                    Glyph = "\uE711",
+                    FontSize = 12
+                }
+            };
+            AutomationProperties.SetName(remove, "Remove reason");
+            ToolTipService.SetToolTip(remove, "Remove reason");
+            Grid.SetColumn(remove, withTime ? 2 : 1);
+            grid.Children.Add(remove);
+            var row = new ReasonRow(combo, time, grid);
+            remove.Click += (_, _) => RemoveRow(row);
+            return row;
+        }
+
+        void ShowTable(bool show)
+        {
+            primaryHost.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
+            tableHost.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            note.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        void ClearTable()
+        {
+            foreach (var row in rows)
+                boxes.Remove(row.Reason);
+            rows.Clear();
+            rowsPanel.Children.Clear();
+        }
+
+        void RemoveRow(ReasonRow row)
+        {
+            rows.Remove(row);
+            boxes.Remove(row.Reason);
+            rowsPanel.Children.Remove(row.Root);
+            if (rows.Count == 1)
+            {
+                ApplyReason(primaryCombo!, rows[0].Reason);
+                ClearTable();
+                ShowTable(false);
+            }
+            else if (rows.Count == 0)
+            {
+                ApplyReason(primaryCombo!, row.Reason);
+                ShowTable(false);
+            }
+
+            UpdateHint();
+        }
+
+        void AddReason()
+        {
+            if (rows.Count == 0)
+            {
+                var first = CreateRow(withTime: false);
+                rows.Add(first);
+                rowsPanel.Children.Add(first.Root);
+                ApplyReason(first.Reason, primaryCombo!);
+            }
+
+            var added = CreateRow(withTime: true);
+            rows.Add(added);
+            rowsPanel.Children.Add(added.Root);
+            ShowTable(true);
+            UpdateHint();
+            added.Reason.Focus(FocusState.Programmatic);
+        }
+
+        StopReasonChoice? Build(DateTimeOffset continueAt)
+        {
+            var editors = rows.Count > 0
+                ? rows
+                : new List<ReasonRow> { new(primaryCombo!, null, primaryHost) };
+            var drafts = new List<StopReasonDraft>(editors.Count);
+            foreach (var row in editors)
+            {
+                var (text, project) = ReadReason(row.Reason);
+                drafts.Add(new StopReasonDraft
+                {
+                    Text = text,
+                    Project = project,
+                    TimeText = row.Time?.Text
+                });
+            }
+
+            if (!StopReasonTimeline.TryBuild(stoppedAt, continueAt, drafts, out var built, out var error))
+            {
+                hint.Text = error;
+                hint.Visibility = Visibility.Visible;
+                return null;
+            }
+
+            hint.Visibility = Visibility.Collapsed;
+            return StopReasonChoice.ForParts(built);
         }
 
         void UpdateHint()
-            => hint.Visibility = Chosen() is null ? Visibility.Visible : Visibility.Collapsed;
-
-        box.SelectionChanged += (_, _) => UpdateHint();
-        box.Loaded += (_, _) =>
         {
-            if (FindDescendant<TextBox>(box) is { } inner)
-                inner.TextChanged += (_, _) => UpdateHint();
-        };
-        UpdateHint();
+            if (primaryCombo is null)
+                return;
+            ready = Build(DateTimeOffset.Now);
+        }
+
+        primaryCombo = CreateBox();
+        primaryHost.Children.Add(primaryCombo);
 
         var clock = stoppedAt.ToLocalTime().ToString("HH:mm:ss", CultureInfo.CurrentCulture);
         var duration = TimeMath.FormatShort(stoppedSeconds);
@@ -124,9 +275,37 @@ public static class DialogService
             Margin = new Thickness(0, 6, 0, 0)
         });
 
-        var content = new StackPanel();
+        var add = new Button
+        {
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Width = 36,
+            Height = 36,
+            Margin = new Thickness(0, 8, 0, 0),
+            Padding = new Thickness(0),
+            Content = new FontIcon
+            {
+                FontFamily = new FontFamily("Segoe MDL2 Assets"),
+                Glyph = "\uE710",
+                FontSize = 14
+            }
+        };
+        AutomationProperties.SetName(add, "Add reason");
+        ToolTipService.SetToolTip(add, "Add reason");
+        add.Click += (_, _) => AddReason();
+
+        tableHost = new ScrollViewer
+        {
+            Content = rowsPanel,
+            MaxHeight = 280,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Visibility = Visibility.Collapsed
+        };
+        var content = new StackPanel { MinWidth = 420 };
         content.Children.Add(times);
-        content.Children.Add(box);
+        content.Children.Add(primaryHost);
+        content.Children.Add(tableHost);
+        content.Children.Add(add);
+        content.Children.Add(note);
         content.Children.Add(hint);
 
         var dialog = new ContentDialog
@@ -141,12 +320,58 @@ public static class DialogService
 
         dialog.PrimaryButtonClick += (_, args) =>
         {
-            if (Chosen() is null)
+            ready = Build(DateTimeOffset.Now);
+            if (ready is null)
                 args.Cancel = true;
         };
 
         var result = await dialog.ShowAsync();
-        return result == ContentDialogResult.Primary ? Chosen() : null;
+        return result == ContentDialogResult.Primary ? ready : null;
+    }
+
+    static void ApplyReason(ComboBox target, ComboBox source)
+    {
+        var text = source.Text ?? "";
+        var selected = source.SelectedItem is ReasonListItem item
+            && string.Equals(text.Trim(), item.Label, StringComparison.OrdinalIgnoreCase)
+            ? source.SelectedItem
+            : null;
+
+        void Write()
+        {
+            target.SelectedItem = selected;
+            target.Text = text;
+        }
+
+        if (target.IsLoaded)
+        {
+            Write();
+            return;
+        }
+
+        void OnLoaded(object sender, RoutedEventArgs e)
+        {
+            target.Loaded -= OnLoaded;
+            Write();
+        }
+
+        target.Loaded += OnLoaded;
+    }
+
+    static (string Text, Project? Project) ReadReason(ComboBox box)
+    {
+        var typed = box.Text?.Trim() ?? "";
+        if (box.SelectedItem is ReasonListItem { Project: { } project }
+            && (typed.Length == 0 || string.Equals(typed, project.Name, StringComparison.OrdinalIgnoreCase)))
+            return (project.Name, project);
+        return (typed, null);
+    }
+
+    sealed class ReasonRow(ComboBox reason, TextBox? time, Grid root)
+    {
+        public ComboBox Reason { get; } = reason;
+        public TextBox? Time { get; } = time;
+        public Grid Root { get; } = root;
     }
 
     sealed class ReasonListItem

@@ -214,6 +214,50 @@ public class ClockTests : IDisposable
     }
 
     [Fact]
+    public void Resume_splits_one_stop_across_reasons()
+    {
+        var start = Local(10, 0);
+        _clock.StartSession(_alpha, 40 * 60, start);
+        _clock.Pause(start.AddMinutes(1));
+        var resumeAt = start.AddMinutes(31);
+        var parts = new StopReasonPart[]
+        {
+            new() { Text = "phone", Seconds = 20 * 60 },
+            new() { Text = "lunch", Seconds = 10 * 60 }
+        };
+
+        Assert.Equal(ClockAction.Done, _clock.TryResume(resumeAt, null, 180, parts: parts));
+
+        var stops = _store.LoadDay(DateOnly.FromDateTime(start.LocalDateTime)).Stops.Where(item => !item.Open).ToArray();
+        Assert.Equal(["phone", "lunch"], stops.Select(item => item.Reason).ToArray());
+        Assert.Equal([20 * 60, 10 * 60], stops.Select(item => item.Seconds).ToArray());
+        Assert.Equal(resumeAt, stops[1].End);
+    }
+
+    [Fact]
+    public void Resume_can_count_part_of_a_stop_as_work_on_a_project()
+    {
+        var start = Local(10, 0);
+        _clock.StartSession(_alpha, 40 * 60, start);
+        _clock.Pause(start.AddMinutes(1));
+        var resumeAt = start.AddMinutes(16);
+        var parts = new StopReasonPart[]
+        {
+            new() { Text = "phone", Seconds = 5 * 60 },
+            new() { Text = _beta.Name, Project = _beta, Seconds = 10 * 60 }
+        };
+
+        Assert.Equal(ClockAction.Done, _clock.TryResume(resumeAt, null, 180, parts: parts));
+
+        var day = _store.LoadDay(DateOnly.FromDateTime(start.LocalDateTime));
+        var stop = Assert.Single(day.Stops, item => !item.Open);
+        Assert.Equal("phone", stop.Reason);
+        Assert.Equal(5 * 60, stop.Seconds);
+        var credited = Assert.Single(day.Slices, item => item.ProjectId == "beta" && !item.Open);
+        Assert.Equal(10 * 60, credited.Seconds);
+    }
+
+    [Fact]
     public void Ending_a_paused_session_uses_the_stop_threshold()
     {
         var start = Local(8, 0);

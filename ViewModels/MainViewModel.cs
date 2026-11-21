@@ -248,7 +248,7 @@ public partial class MainViewModel : ObservableObject
             var reason = await AskReasonAsync(endingSession: true);
             if (reason is null)
                 return;
-            action = _clock.EndSession(DateTimeOffset.Now, reason.Text, threshold, reason.Project);
+            action = _clock.EndSession(DateTimeOffset.Now, reason.Text, threshold, reason.Project, reason.Parts);
         }
 
         if (action == ClockAction.Done)
@@ -440,7 +440,7 @@ public partial class MainViewModel : ObservableObject
         var reason = await AskReasonAsync(endingSession: false);
         if (reason is null)
             return false;
-        return _clock.TryResume(DateTimeOffset.Now, reason.Text, threshold, reason.Project) == ClockAction.Done;
+        return _clock.TryResume(DateTimeOffset.Now, reason.Text, threshold, reason.Project, reason.Parts) == ClockAction.Done;
     }
 
     async Task PromptIfSessionCompletedAsync()
@@ -460,7 +460,7 @@ public partial class MainViewModel : ObservableObject
         var reason = await AskReasonAsync(endingSession: false);
         if (reason is null)
             return;
-        if (_clock.TryResume(DateTimeOffset.Now, reason.Text, ThresholdSeconds, reason.Project) != ClockAction.Done)
+        if (_clock.TryResume(DateTimeOffset.Now, reason.Text, ThresholdSeconds, reason.Project, reason.Parts) != ClockAction.Done)
             return;
         if (_clock.State.Session is null && SelectedProject is not null)
             _clock.StartSession(SelectedProject, SessionSeconds(SelectedProject), DateTimeOffset.Now);
@@ -487,10 +487,17 @@ public partial class MainViewModel : ObservableObject
                 _store.Settings.Projects.Where(project => project.Enabled).ToList(),
                 startNewSession: startNewSession || (!endingSession && _clock.IsSessionComplete),
                 forgetReason: ForgetSavedBreakReason);
-            if (reason?.Project is null && !string.IsNullOrWhiteSpace(reason?.Text))
+            if (reason is not null)
             {
-                _store.RememberBreakReason(reason.Text);
-                ReloadBreakReasons();
+                var remembered = false;
+                foreach (var text in ReasonsToRemember(reason))
+                {
+                    _store.RememberBreakReason(text);
+                    remembered = true;
+                }
+
+                if (remembered)
+                    ReloadBreakReasons();
             }
 
             return reason;
@@ -499,6 +506,23 @@ public partial class MainViewModel : ObservableObject
         {
             _promptingReason = false;
         }
+    }
+
+    static IEnumerable<string> ReasonsToRemember(StopReasonChoice reason)
+    {
+        if (reason.Parts.Count > 0)
+        {
+            foreach (var part in reason.Parts)
+            {
+                if (part.Project is null && !string.IsNullOrWhiteSpace(part.Text))
+                    yield return part.Text;
+            }
+
+            yield break;
+        }
+
+        if (reason.Project is null && !string.IsNullOrWhiteSpace(reason.Text))
+            yield return reason.Text;
     }
 
     void ReloadProjects()

@@ -79,7 +79,12 @@ public sealed class SessionClock
         return ClockAction.Done;
     }
 
-    public ClockAction TryResume(DateTimeOffset now, string? reason, int thresholdSeconds, Project? creditToProject = null)
+    public ClockAction TryResume(
+        DateTimeOffset now,
+        string? reason,
+        int thresholdSeconds,
+        Project? creditToProject = null,
+        IReadOnlyList<StopReasonPart>? parts = null)
     {
         var session = State.Session;
         if (session?.PauseStart is null || IsBreakActive)
@@ -87,14 +92,14 @@ public sealed class SessionClock
 
         if (NeedsReason(session, now, thresholdSeconds))
         {
-            if (creditToProject is null && string.IsNullOrWhiteSpace(reason))
+            if (!HasReason(reason, creditToProject, parts))
                 return ClockAction.NeedReason;
-            if (creditToProject is null)
+            if (creditToProject is null && parts is not { Count: > 0 })
                 session.PauseReason = reason!.Trim();
             session.ReasonCaptured = true;
         }
 
-        CloseOpenPause(now, creditToProject);
+        CloseOpenPause(now, creditToProject, parts);
         if (session.CompletedSeconds >= session.PlannedSeconds)
         {
             State.Session = null;
@@ -110,7 +115,12 @@ public sealed class SessionClock
         return ClockAction.Done;
     }
 
-    public ClockAction EndSession(DateTimeOffset now, string? reason, int thresholdSeconds, Project? creditToProject = null)
+    public ClockAction EndSession(
+        DateTimeOffset now,
+        string? reason,
+        int thresholdSeconds,
+        Project? creditToProject = null,
+        IReadOnlyList<StopReasonPart>? parts = null)
     {
         var session = State.Session;
         if (session is null)
@@ -130,14 +140,14 @@ public sealed class SessionClock
         {
             if (NeedsReason(session, now, thresholdSeconds))
             {
-                if (creditToProject is null && string.IsNullOrWhiteSpace(reason))
+                if (!HasReason(reason, creditToProject, parts))
                     return ClockAction.NeedReason;
-                if (creditToProject is null)
+                if (creditToProject is null && parts is not { Count: > 0 })
                     session.PauseReason = reason!.Trim();
                 session.ReasonCaptured = true;
             }
 
-            CloseOpenPause(now, creditToProject);
+            CloseOpenPause(now, creditToProject, parts);
         }
 
         State.Session = null;
@@ -434,12 +444,39 @@ public sealed class SessionClock
         AppendSlice(slice);
     }
 
-    void CloseOpenPause(DateTimeOffset end, Project? creditToProject = null)
+    void CloseOpenPause(DateTimeOffset end, Project? creditToProject = null, IReadOnlyList<StopReasonPart>? parts = null)
     {
         var session = State.Session;
         if (session?.PauseStart is not DateTimeOffset start)
             return;
 
+        if (parts is { Count: > 0 })
+            WritePauseParts(session, start, end, parts);
+        else
+            WritePauseSpan(session, start, end, creditToProject, session.PauseReason);
+
+        session.PauseStart = null;
+        session.PauseKind = null;
+        session.PauseReason = null;
+        session.ReasonCaptured = false;
+    }
+
+    void WritePauseParts(LiveSession session, DateTimeOffset start, DateTimeOffset end, IReadOnlyList<StopReasonPart> parts)
+    {
+        var cursor = start;
+        for (var i = 0; i < parts.Count && cursor < end; i++)
+        {
+            var partEnd = i == parts.Count - 1 ? end : cursor.AddSeconds(Math.Max(0, parts[i].Seconds));
+            if (partEnd > end)
+                partEnd = end;
+            if (partEnd > cursor)
+                WritePauseSpan(session, cursor, partEnd, parts[i].Project, parts[i].Text);
+            cursor = partEnd;
+        }
+    }
+
+    void WritePauseSpan(LiveSession session, DateTimeOffset start, DateTimeOffset end, Project? creditToProject, string? reason)
+    {
         var cursor = start;
         var guard = 0;
         while (cursor < end && guard++ < 8)
@@ -457,21 +494,22 @@ public sealed class SessionClock
             }
             else
             {
-                var stop = MakeStop(session, cursor, partEnd, open: false);
+                var stop = MakeStop(session, cursor, partEnd, open: false, reason);
                 if (stop.Seconds > 0)
                 {
                     RemoveOpenStop(TimeMath.LocalDate(cursor));
                     AppendStop(stop);
                 }
             }
+
             cursor = partEnd;
         }
-
-        session.PauseStart = null;
-        session.PauseKind = null;
-        session.PauseReason = null;
-        session.ReasonCaptured = false;
     }
+
+    static bool HasReason(string? reason, Project? creditToProject, IReadOnlyList<StopReasonPart>? parts)
+        => creditToProject is not null
+           || parts is { Count: > 0 }
+           || !string.IsNullOrWhiteSpace(reason);
 
     static bool NeedsReason(LiveSession session, DateTimeOffset now, int thresholdSeconds)
     {
@@ -541,11 +579,11 @@ public sealed class SessionClock
             Open = false
         };
 
-    static StopEntry MakeStop(LiveSession session, DateTimeOffset start, DateTimeOffset end, bool open)
+    static StopEntry MakeStop(LiveSession session, DateTimeOffset start, DateTimeOffset end, bool open, string? reason = null)
         => new()
         {
             Kind = string.IsNullOrEmpty(session.PauseKind) ? "pause" : session.PauseKind,
-            Reason = session.PauseReason?.Trim() ?? "",
+            Reason = (reason ?? session.PauseReason)?.Trim() ?? "",
             Start = start,
             End = open ? null : end,
             Seconds = TimeMath.SecondsBetween(start, end),
