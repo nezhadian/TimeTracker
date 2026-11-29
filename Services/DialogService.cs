@@ -435,6 +435,50 @@ public static class DialogService
         return null;
     }
 
+    public static async Task<DateOnly?> AskDateOfBirthAsync(XamlRoot xamlRoot, DateOnly? current)
+    {
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        var start = current ?? today.AddYears(-30);
+        if (start > today)
+            start = today;
+        if (start.Year < 1900)
+            start = new DateOnly(1900, 1, 1);
+
+        var picker = new DatePicker
+        {
+            Header = "Date of birth",
+            MinYear = new DateTimeOffset(new DateTime(1900, 1, 1)),
+            Date = new DateTimeOffset(start.ToDateTime(TimeOnly.MinValue)),
+            HorizontalAlignment = HorizontalAlignment.Left
+        };
+        picker.MaxYear = new DateTimeOffset(today.ToDateTime(new TimeOnly(23, 59, 59)));
+
+        var content = new StackPanel { Spacing = 12 };
+        content.Children.Add(new TextBlock
+        {
+            Text = "This is asked once and saved with your settings. It is only used to draw your life calendar.",
+            TextWrapping = TextWrapping.Wrap
+        });
+        content.Children.Add(picker);
+
+        var dialog = new ContentDialog
+        {
+            Title = "Your date of birth",
+            Content = content,
+            PrimaryButtonText = "Save",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = xamlRoot
+        };
+
+        var result = await dialog.ShowAsync();
+        if (result != ContentDialogResult.Primary)
+            return null;
+
+        var picked = DateOnly.FromDateTime(picker.Date.Date);
+        return picked > today ? null : picked;
+    }
+
     public static async Task<ProjectChangeChoice?> AskProjectChangeAsync(XamlRoot xamlRoot, string projectName)
     {
         var dialog = new ContentDialog

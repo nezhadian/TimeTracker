@@ -198,6 +198,7 @@ public partial class SettingsViewModel : ObservableObject
             ReasonThresholdMinutes = threshold,
             DailyGoalHours = dailyGoal,
             ShowDailyOverview = _store.Settings.ShowDailyOverview,
+            DateOfBirth = _store.Settings.DateOfBirth,
             BreakReasons = _store.Settings.BreakReasons,
             HiddenBreakReasons = _store.Settings.HiddenBreakReasons,
             Projects = savedProjects

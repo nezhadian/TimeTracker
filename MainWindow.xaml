@@ -27,6 +27,11 @@
             <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE81C;"/>
           </NavigationViewItem.Icon>
         </NavigationViewItem>
+        <NavigationViewItem Content="Life calendar" Tag="life">
+          <NavigationViewItem.Icon>
+            <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE787;"/>
+          </NavigationViewItem.Icon>
+        </NavigationViewItem>
       </NavigationView.MenuItems>
 
       <Grid>
@@ -509,6 +514,77 @@
                            Visibility="{Binding ShowEmptyDayLog, Converter={StaticResource BoolVis}}"/>
               </Grid>
             </Grid>
+          </Border>
+        </Grid>
+
+        <Grid Margin="16,12,20,16" Visibility="{Binding ShowLifeCalendar, Converter={StaticResource BoolVis}}">
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+          </Grid.RowDefinitions>
+
+          <Border Padding="24"
+                  Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                  BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                  BorderThickness="1" CornerRadius="{ThemeResource ControlCornerRadius}">
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+              </Grid.ColumnDefinitions>
+              <StackPanel>
+                <TextBlock Text="Life calendar" Style="{ThemeResource TitleTextBlockStyle}"/>
+                <TextBlock Text="{Binding LifeCalendarSummaryText}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding LifeCalendarProgressText}" Margin="0,2,0,0"
+                           Style="{ThemeResource CaptionTextBlockStyle}" TextWrapping="Wrap"/>
+              </StackPanel>
+              <Button Grid.Column="1" Content="Change date of birth" VerticalAlignment="Top" Margin="16,0,0,0"
+                      Command="{Binding ChangeBirthDateCommand}"
+                      Visibility="{Binding HasBirthDate, Converter={StaticResource BoolVis}}"/>
+            </Grid>
+          </Border>
+
+          <Border Grid.Row="1" Margin="0,16,0,0" Padding="24"
+                  Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                  BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                  BorderThickness="1" CornerRadius="{ThemeResource ControlCornerRadius}"
+                  Visibility="{Binding HasBirthDate, Converter={StaticResource BoolVis}}">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+              <StackPanel Spacing="18">
+                <StackPanel Orientation="Horizontal" Spacing="18">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Ellipse Width="10" Height="10" Fill="#2EE59D" VerticalAlignment="Center"/>
+                    <TextBlock Text="Lived" Style="{ThemeResource CaptionTextBlockStyle}" VerticalAlignment="Center"/>
+                  </StackPanel>
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Ellipse Width="10" Height="10" Fill="#3B82F6" VerticalAlignment="Center"/>
+                    <TextBlock Text="This week" Style="{ThemeResource CaptionTextBlockStyle}" VerticalAlignment="Center"/>
+                  </StackPanel>
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Ellipse Width="10" Height="10" Fill="#E6E8EB" VerticalAlignment="Center"/>
+                    <TextBlock Text="Ahead" Style="{ThemeResource CaptionTextBlockStyle}" VerticalAlignment="Center"/>
+                  </StackPanel>
+                  <TextBlock Text="Each dot is one week · 52 weeks per year · up to 90 years"
+                             Style="{ThemeResource CaptionTextBlockStyle}" Opacity="0.75" VerticalAlignment="Center"/>
+                </StackPanel>
+                <controls:LifeCalendarGrid Calendar="{Binding LifeCalendar}" HorizontalAlignment="Left"/>
+              </StackPanel>
+            </ScrollViewer>
+          </Border>
+
+          <Border Grid.Row="1" Margin="0,16,0,0" Padding="24"
+                  Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                  BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                  BorderThickness="1" CornerRadius="{ThemeResource ControlCornerRadius}"
+                  Visibility="{Binding HasBirthDate, Converter={StaticResource BoolVisInvert}}">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12">
+              <TextBlock Text="Your life calendar needs your date of birth."
+                         Style="{ThemeResource SubtitleTextBlockStyle}" HorizontalAlignment="Center"/>
+              <TextBlock Text="It is asked once, saved with your settings, and only used for this calendar."
+                         Style="{ThemeResource CaptionTextBlockStyle}" HorizontalAlignment="Center"/>
+              <Button Content="Add date of birth" Style="{ThemeResource AccentButtonStyle}"
+                      HorizontalAlignment="Center" Command="{Binding ChangeBirthDateCommand}"/>
+            </StackPanel>
           </Border>
         </Grid>
       </Grid>

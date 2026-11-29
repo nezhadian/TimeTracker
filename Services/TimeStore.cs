@@ -73,6 +73,12 @@ public sealed class TimeStore
         AtomicWrite(SettingsPath, JsonSerializer.Serialize(settings, Json));
     }
 
+    public void SetDateOfBirth(DateOnly? dateOfBirth)
+    {
+        Settings.DateOfBirth = dateOfBirth;
+        SaveSettings(Settings);
+    }
+
     public LiveState LoadState()
     {
         var state = ReadJson<LiveState>(StatePath) ?? new LiveState();
@@ -239,6 +245,8 @@ public sealed class TimeStore
             settings.ReasonThresholdMinutes = 3;
         if (settings.DailyGoalHours <= 0)
             settings.DailyGoalHours = 12;
+        if (settings.DateOfBirth is { } dateOfBirth && dateOfBirth > DateOnly.FromDateTime(DateTime.Now))
+            settings.DateOfBirth = null;
         settings.Projects ??= [];
         foreach (var project in settings.Projects)
         {

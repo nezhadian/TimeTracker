@@ -44,6 +44,7 @@ public sealed partial class MainWindow : Window
     {
         var tag = (args.SelectedItem as NavigationViewItem)?.Tag as string;
         _viewModel.ShowHistory = tag == "history";
+        _viewModel.ShowLifeCalendar = tag == "life";
         if (_viewModel.ShowHistory)
             HistoryTimelineScroll.ChangeView(0, 0, null, disableAnimation: true);
     }

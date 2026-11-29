@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI.Xaml;
@@ -18,6 +19,9 @@ public partial class MainViewModel : ObservableObject
     bool _completionPromptShown;
     bool _sessionCompleteAlerted;
     bool _promptingReason;
+    bool _promptingBirthDate;
+    bool _birthDatePrompted;
+    LifeCalendar? _lifeCalendar;
 
     public MainViewModel(TimeStore store, SessionClock clock, AlarmPlayer alarm)
     {
@@ -117,6 +121,15 @@ public partial class MainViewModel : ObservableObject
     private bool _showHistory;
 
     [ObservableProperty]
+    private bool _showLifeCalendar;
+
+    [ObservableProperty]
+    private string _lifeCalendarSummaryText = "";
+
+    [ObservableProperty]
+    private string _lifeCalendarProgressText = "";
+
+    [ObservableProperty]
     private HistoryDayItem? _selectedHistoryDay;
 
     [ObservableProperty]
@@ -134,7 +147,21 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private bool _hasHistoryStops;
 
-    public bool ShowFocus => !ShowHistory;
+    public bool ShowFocus => !ShowHistory && !ShowLifeCalendar;
+
+    public bool HasBirthDate => _store.Settings.DateOfBirth is not null;
+
+    public LifeCalendar? LifeCalendar
+    {
+        get => _lifeCalendar;
+        private set
+        {
+            if (ReferenceEquals(_lifeCalendar, value))
+                return;
+            _lifeCalendar = value;
+            OnPropertyChanged();
+        }
+    }
 
     public bool HasHistoryDays => HistoryDays.Count > 0;
 
@@ -186,6 +213,7 @@ public partial class MainViewModel : ObservableObject
         StartAlarmIfDue();
         Refresh();
         RefreshHistoryLive(now);
+        RefreshLifeCalendarLive(now);
         _ = PromptIfSessionCompletedAsync();
     }
 
@@ -276,6 +304,8 @@ public partial class MainViewModel : ObservableObject
             Refresh();
             if (ShowHistory)
                 LoadHistory();
+            if (ShowLifeCalendar)
+                LoadLifeCalendar();
         }
     }
 
@@ -371,6 +401,15 @@ public partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(ShowFocus));
         if (value)
             LoadHistory();
+    }
+
+    partial void OnShowLifeCalendarChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ShowFocus));
+        if (!value)
+            return;
+        LoadLifeCalendar();
+        _ = AskBirthDateIfMissingAsync();
     }
 
     partial void OnSelectedHistoryDayChanged(HistoryDayItem? value)
@@ -709,6 +748,94 @@ public partial class MainViewModel : ObservableObject
             _alarmRunning = false;
             Refresh();
         }
+    }
+
+    [RelayCommand]
+    async Task ChangeBirthDate() => await AskBirthDateAsync();
+
+    async Task AskBirthDateIfMissingAsync()
+    {
+        if (_store.Settings.DateOfBirth is not null || _birthDatePrompted)
+            return;
+        _birthDatePrompted = true;
+        await AskBirthDateAsync();
+    }
+
+    async Task AskBirthDateAsync()
+    {
+        if (_promptingBirthDate || DialogXamlRoot is null)
+            return;
+
+        _promptingBirthDate = true;
+        try
+        {
+            DateOnly? picked;
+            try
+            {
+                picked = await DialogService.AskDateOfBirthAsync(DialogXamlRoot, _store.Settings.DateOfBirth);
+            }
+            catch (Exception ex)
+            {
+                ErrorText = "Couldn't open the date picker. " + ex.Message;
+                return;
+            }
+
+            if (picked is null)
+                return;
+
+            try
+            {
+                _store.SetDateOfBirth(picked);
+            }
+            catch (Exception ex)
+            {
+                ErrorText = "Couldn't save your date of birth. " + ex.Message;
+                return;
+            }
+
+            LoadLifeCalendar();
+        }
+        finally
+        {
+            _promptingBirthDate = false;
+        }
+    }
+
+    void LoadLifeCalendar()
+    {
+        OnPropertyChanged(nameof(HasBirthDate));
+        var birthDate = _store.Settings.DateOfBirth;
+        if (birthDate is null)
+        {
+            LifeCalendar = null;
+            LifeCalendarSummaryText = "Add your date of birth to draw your life calendar.";
+            LifeCalendarProgressText = "";
+            return;
+        }
+
+        var calendar = LifeCalendarBuilder.Build(birthDate.Value, TimeMath.LocalDate(DateTimeOffset.Now));
+        LifeCalendar = calendar;
+        LifeCalendarSummaryText = string.Format(
+            CultureInfo.CurrentCulture,
+            "{0} years old · born {1:d MMMM yyyy}",
+            calendar.AgeYears,
+            birthDate.Value);
+        LifeCalendarProgressText = string.Format(
+            CultureInfo.CurrentCulture,
+            "{0:N0} of {1:N0} weeks lived ({2:P0}) · {3:N0} ahead",
+            calendar.WeeksLived,
+            LifeCalendar.TotalWeeks,
+            calendar.PercentLived,
+            calendar.WeeksAhead);
+    }
+
+    void RefreshLifeCalendarLive(DateTimeOffset now)
+    {
+        if (!ShowLifeCalendar || _store.Settings.DateOfBirth is null)
+            return;
+        if (LifeCalendar is { } calendar && calendar.Today == TimeMath.LocalDate(now))
+            return;
+        LoadLifeCalendar();
     }
 
     void LoadHistory()
