@@ -7,6 +7,7 @@ public sealed class TrackerSettings
     public double DailyGoalHours { get; set; } = 12;
     public bool ShowDailyOverview { get; set; }
     public DateOnly? DateOfBirth { get; set; }
+    public int ExpectedLifeYears { get; set; } = LifeCalendar.DefaultExpectedYears;
     public List<string> BreakReasons { get; set; } = [];
     public List<string> HiddenBreakReasons { get; set; } = [];
     public List<Project> Projects { get; set; } = [];

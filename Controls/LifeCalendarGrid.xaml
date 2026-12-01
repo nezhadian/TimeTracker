@@ -3,6 +3,6 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:automation="using:Microsoft.UI.Xaml.Automation"
-    automation:AutomationProperties.Name="Life calendar, one dot per week">
+    automation:AutomationProperties.Name="Life calendar, 48 squares per year">
   <Canvas x:Name="Surface"/>
 </UserControl>

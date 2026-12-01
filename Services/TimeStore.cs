@@ -73,9 +73,11 @@ public sealed class TimeStore
         AtomicWrite(SettingsPath, JsonSerializer.Serialize(settings, Json));
     }
 
-    public void SetDateOfBirth(DateOnly? dateOfBirth)
+    public void SetDateOfBirth(DateOnly? dateOfBirth, int? expectedLifeYears = null)
     {
         Settings.DateOfBirth = dateOfBirth;
+        if (expectedLifeYears is int years)
+            Settings.ExpectedLifeYears = years;
         SaveSettings(Settings);
     }
 
@@ -247,6 +249,7 @@ public sealed class TimeStore
             settings.DailyGoalHours = 12;
         if (settings.DateOfBirth is { } dateOfBirth && dateOfBirth > DateOnly.FromDateTime(DateTime.Now))
             settings.DateOfBirth = null;
+        settings.ExpectedLifeYears = LifeCalendar.ClampExpectedYears(settings.ExpectedLifeYears);
         settings.Projects ??= [];
         foreach (var project in settings.Projects)
         {

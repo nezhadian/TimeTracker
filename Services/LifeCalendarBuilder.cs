@@ -4,42 +4,64 @@ namespace TimeTracker.Services;
 
 public static class LifeCalendarBuilder
 {
-    public static LifeCalendar Build(DateOnly birthDate, DateOnly today)
+    public static LifeCalendar Build(DateOnly birthDate, DateOnly today, int expectedYears = LifeCalendar.DefaultExpectedYears)
     {
-        var elapsedDays = Math.Max(0, today.DayNumber - birthDate.DayNumber);
-        var weeksLived = Math.Min(elapsedDays / 7, LifeCalendar.TotalWeeks);
-        var currentWeek = weeksLived < LifeCalendar.TotalWeeks ? weeksLived : -1;
+        expectedYears = LifeCalendar.ClampExpectedYears(expectedYears);
+        var total = LifeCalendar.DotsPerYear * expectedYears;
+        var dotsLived = DotsLived(birthDate, today, expectedYears, total);
+        var currentDot = dotsLived < total ? dotsLived : -1;
 
-        var years = new List<LifeYear>(LifeCalendar.LifeExpectancyYears);
-        for (var age = 0; age < LifeCalendar.LifeExpectancyYears; age++)
+        var years = new List<LifeYear>(expectedYears);
+        for (var age = 0; age < expectedYears; age++)
         {
-            var weeks = new List<LifeWeek>(LifeCalendar.WeeksPerYear);
-            for (var week = 0; week < LifeCalendar.WeeksPerYear; week++)
+            var yearStart = birthDate.AddYears(age);
+            var yearDays = birthDate.AddYears(age + 1).DayNumber - yearStart.DayNumber;
+            var dots = new List<LifeDot>(LifeCalendar.DotsPerYear);
+            for (var dot = 0; dot < LifeCalendar.DotsPerYear; dot++)
             {
-                var index = age * LifeCalendar.WeeksPerYear + week;
-                weeks.Add(new LifeWeek
+                var index = age * LifeCalendar.DotsPerYear + dot;
+                dots.Add(new LifeDot
                 {
                     Index = index,
                     Age = age,
-                    WeekOfYear = week,
-                    Start = birthDate.AddDays(index * 7),
-                    State = StateOf(index, weeksLived, currentWeek)
+                    DotOfYear = dot,
+                    Start = yearStart.AddDays(DotOffset(dot, yearDays)),
+                    State = StateOf(index, dotsLived, currentDot)
                 });
             }
 
-            years.Add(new LifeYear { Age = age, Weeks = weeks });
+            years.Add(new LifeYear { Age = age, Dots = dots });
         }
 
         return new LifeCalendar
         {
             BirthDate = birthDate,
             Today = today,
+            ExpectedYears = expectedYears,
             AgeYears = AgeInYears(birthDate, today),
-            WeeksLived = weeksLived,
-            CurrentWeekIndex = currentWeek,
+            DotsLived = dotsLived,
+            CurrentDotIndex = currentDot,
             Years = years
         };
     }
+
+    static int DotsLived(DateOnly birthDate, DateOnly today, int expectedYears, int total)
+    {
+        if (today <= birthDate)
+            return 0;
+
+        var age = AgeInYears(birthDate, today);
+        if (age >= expectedYears)
+            return total;
+
+        var yearStart = birthDate.AddYears(age);
+        var yearDays = birthDate.AddYears(age + 1).DayNumber - yearStart.DayNumber;
+        var into = today.DayNumber - yearStart.DayNumber;
+        return age * LifeCalendar.DotsPerYear + (int)((long)into * LifeCalendar.DotsPerYear / yearDays);
+    }
+
+    static int DotOffset(int dot, int yearDays)
+        => (int)(((long)dot * yearDays + LifeCalendar.DotsPerYear - 1) / LifeCalendar.DotsPerYear);
 
     static int AgeInYears(DateOnly birthDate, DateOnly today)
     {
@@ -49,10 +71,10 @@ public static class LifeCalendarBuilder
         return Math.Max(0, years);
     }
 
-    static LifeWeekState StateOf(int index, int weeksLived, int currentWeek)
+    static LifeDotState StateOf(int index, int dotsLived, int currentDot)
     {
-        if (index < weeksLived)
-            return LifeWeekState.Lived;
-        return index == currentWeek ? LifeWeekState.Current : LifeWeekState.Remaining;
+        if (index < dotsLived)
+            return LifeDotState.Lived;
+        return index == currentDot ? LifeDotState.Current : LifeDotState.Remaining;
     }
 }

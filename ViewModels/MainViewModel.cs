@@ -130,6 +130,9 @@ public partial class MainViewModel : ObservableObject
     private string _lifeCalendarProgressText = "";
 
     [ObservableProperty]
+    private string _lifeCalendarLegendText = "";
+
+    [ObservableProperty]
     private HistoryDayItem? _selectedHistoryDay;
 
     [ObservableProperty]
@@ -769,10 +772,13 @@ public partial class MainViewModel : ObservableObject
         _promptingBirthDate = true;
         try
         {
-            DateOnly? picked;
+            LifeCalendarProfile? picked;
             try
             {
-                picked = await DialogService.AskDateOfBirthAsync(DialogXamlRoot, _store.Settings.DateOfBirth);
+                picked = await DialogService.AskDateOfBirthAsync(
+                    DialogXamlRoot,
+                    _store.Settings.DateOfBirth,
+                    _store.Settings.ExpectedLifeYears);
             }
             catch (Exception ex)
             {
@@ -785,7 +791,7 @@ public partial class MainViewModel : ObservableObject
 
             try
             {
-                _store.SetDateOfBirth(picked);
+                _store.SetDateOfBirth(picked.Value.DateOfBirth, picked.Value.ExpectedYears);
             }
             catch (Exception ex)
             {
@@ -810,23 +816,32 @@ public partial class MainViewModel : ObservableObject
             LifeCalendar = null;
             LifeCalendarSummaryText = "Add your date of birth to draw your life calendar.";
             LifeCalendarProgressText = "";
+            LifeCalendarLegendText = "";
             return;
         }
 
-        var calendar = LifeCalendarBuilder.Build(birthDate.Value, TimeMath.LocalDate(DateTimeOffset.Now));
+        var calendar = LifeCalendarBuilder.Build(
+            birthDate.Value,
+            TimeMath.LocalDate(DateTimeOffset.Now),
+            _store.Settings.ExpectedLifeYears);
         LifeCalendar = calendar;
         LifeCalendarSummaryText = string.Format(
             CultureInfo.CurrentCulture,
-            "{0} years old · born {1:d MMMM yyyy}",
+            "{0} years old · born {1:d MMMM yyyy} · expecting {2} years",
             calendar.AgeYears,
-            birthDate.Value);
+            birthDate.Value,
+            calendar.ExpectedYears);
         LifeCalendarProgressText = string.Format(
             CultureInfo.CurrentCulture,
-            "{0:N0} of {1:N0} weeks lived ({2:P0}) · {3:N0} ahead",
-            calendar.WeeksLived,
-            LifeCalendar.TotalWeeks,
+            "{0:N0} of {1:N0} lived ({2:P0}) · {3:N0} ahead",
+            calendar.DotsLived,
+            calendar.TotalDots,
             calendar.PercentLived,
-            calendar.WeeksAhead);
+            calendar.DotsAhead);
+        LifeCalendarLegendText = string.Format(
+            CultureInfo.CurrentCulture,
+            "Each square is 1/48 of a year · groups of 12 · a gap every 5 years · {0} years",
+            calendar.ExpectedYears);
     }
 
     void RefreshLifeCalendarLive(DateTimeOffset now)

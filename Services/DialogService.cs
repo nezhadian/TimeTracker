@@ -435,7 +435,10 @@ public static class DialogService
         return null;
     }
 
-    public static async Task<DateOnly?> AskDateOfBirthAsync(XamlRoot xamlRoot, DateOnly? current)
+    public static async Task<LifeCalendarProfile?> AskDateOfBirthAsync(
+        XamlRoot xamlRoot,
+        DateOnly? current,
+        int expectedYears)
     {
         var today = DateOnly.FromDateTime(DateTime.Now);
         var start = current ?? today.AddYears(-30);
@@ -453,17 +456,37 @@ public static class DialogService
         };
         picker.MaxYear = new DateTimeOffset(today.ToDateTime(new TimeOnly(23, 59, 59)));
 
+        var years = new NumberBox
+        {
+            Header = "Expected years",
+            Value = LifeCalendar.ClampExpectedYears(expectedYears),
+            Minimum = LifeCalendar.MinExpectedYears,
+            Maximum = LifeCalendar.MaxExpectedYears,
+            SmallChange = 1,
+            LargeChange = 5,
+            SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact,
+            Width = 160,
+            HorizontalAlignment = HorizontalAlignment.Left
+        };
+
+        var fields = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 16,
+            Children = { picker, years }
+        };
+
         var content = new StackPanel { Spacing = 12 };
         content.Children.Add(new TextBlock
         {
-            Text = "This is asked once and saved with your settings. It is only used to draw your life calendar.",
+            Text = "Saved with your settings and used only to draw your life calendar. Expected years is how long the grid runs, from 1 to 150. 120 is the default.",
             TextWrapping = TextWrapping.Wrap
         });
-        content.Children.Add(picker);
+        content.Children.Add(fields);
 
         var dialog = new ContentDialog
         {
-            Title = "Your date of birth",
+            Title = "Life calendar",
             Content = content,
             PrimaryButtonText = "Save",
             CloseButtonText = "Cancel",
@@ -476,7 +499,13 @@ public static class DialogService
             return null;
 
         var picked = DateOnly.FromDateTime(picker.Date.Date);
-        return picked > today ? null : picked;
+        if (picked > today)
+            return null;
+
+        var expectancy = double.IsFinite(years.Value)
+            ? LifeCalendar.ClampExpectedYears((int)Math.Round(years.Value))
+            : LifeCalendar.DefaultExpectedYears;
+        return new LifeCalendarProfile(picked, expectancy);
     }
 
     public static async Task<ProjectChangeChoice?> AskProjectChangeAsync(XamlRoot xamlRoot, string projectName)

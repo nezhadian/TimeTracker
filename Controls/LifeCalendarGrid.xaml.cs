@@ -19,17 +19,18 @@ public sealed partial class LifeCalendarGrid : UserControl
     const double Dot = 9;
     const double Gap = 3;
     const double Pitch = Dot + Gap;
+    const double GroupGap = 10;
+    const double YearBandGap = 16;
     const double LabelWidth = 34;
 
-    public const string LivedHex = "#2EE59D";
-    public const string CurrentHex = "#3B82F6";
+    public const string LivedHex = "#9AA0A6";
+    public const string CurrentHex = "#4B5160";
     public const string RemainingHex = "#E6E8EB";
 
     public LifeCalendarGrid()
     {
         InitializeComponent();
-        Width = LabelWidth + LifeCalendar.WeeksPerYear * Pitch - Gap;
-        Height = LifeCalendar.LifeExpectancyYears * Pitch - Gap;
+        ApplySize(LifeCalendar.DefaultExpectedYears);
     }
 
     public LifeCalendar? Calendar
@@ -43,7 +44,12 @@ public sealed partial class LifeCalendarGrid : UserControl
         Surface.Children.Clear();
         var calendar = Calendar;
         if (calendar is null)
+        {
+            ApplySize(LifeCalendar.DefaultExpectedYears);
             return;
+        }
+
+        ApplySize(calendar.ExpectedYears);
 
         var lived = new GeometryGroup();
         var current = new GeometryGroup();
@@ -51,25 +57,23 @@ public sealed partial class LifeCalendarGrid : UserControl
 
         foreach (var year in calendar.Years)
         {
-            foreach (var week in year.Weeks)
+            foreach (var dot in year.Dots)
             {
-                var dot = new EllipseGeometry
+                var square = new RectangleGeometry
                 {
-                    Center = new Point(LabelWidth + week.WeekOfYear * Pitch + Dot / 2, year.Age * Pitch + Dot / 2),
-                    RadiusX = Dot / 2,
-                    RadiusY = Dot / 2
+                    Rect = new Rect(DotLeft(dot.DotOfYear), DotTop(year.Age), Dot, Dot)
                 };
 
-                switch (week.State)
+                switch (dot.State)
                 {
-                    case LifeWeekState.Lived:
-                        lived.Children.Add(dot);
+                    case LifeDotState.Lived:
+                        lived.Children.Add(square);
                         break;
-                    case LifeWeekState.Current:
-                        current.Children.Add(dot);
+                    case LifeDotState.Current:
+                        current.Children.Add(square);
                         break;
                     default:
-                        remaining.Children.Add(dot);
+                        remaining.Children.Add(square);
                         break;
                 }
             }
@@ -78,8 +82,21 @@ public sealed partial class LifeCalendarGrid : UserControl
         AddDots(remaining, RemainingHex);
         AddDots(lived, LivedHex);
         AddDots(current, CurrentHex);
-        AddAgeLabels();
+        AddAgeLabels(calendar.ExpectedYears);
     }
+
+    void ApplySize(int years)
+    {
+        var groups = LifeCalendar.DotsPerYear / LifeCalendar.DotsPerGroup - 1;
+        Width = LabelWidth + LifeCalendar.DotsPerYear * Pitch - Gap + groups * GroupGap;
+        Height = years * Pitch - Gap + (years - 1) / LifeCalendar.YearsPerBand * YearBandGap;
+    }
+
+    static double DotLeft(int dot)
+        => LabelWidth + dot * Pitch + dot / LifeCalendar.DotsPerGroup * GroupGap;
+
+    static double DotTop(int age)
+        => age * Pitch + age / LifeCalendar.YearsPerBand * YearBandGap;
 
     void AddDots(GeometryGroup dots, string hex)
     {
@@ -94,10 +111,10 @@ public sealed partial class LifeCalendarGrid : UserControl
         });
     }
 
-    void AddAgeLabels()
+    void AddAgeLabels(int years)
     {
         var brush = ColorUtil.ToBrush("#8A8F98");
-        for (var age = 0; age < LifeCalendar.LifeExpectancyYears; age += 10)
+        for (var age = 0; age < years; age += LifeCalendar.YearsPerBand)
         {
             var label = new TextBlock
             {
@@ -108,7 +125,7 @@ public sealed partial class LifeCalendarGrid : UserControl
                 TextAlignment = TextAlignment.Right
             };
             Canvas.SetLeft(label, 0);
-            Canvas.SetTop(label, age * Pitch - 3);
+            Canvas.SetTop(label, DotTop(age) - 3);
             Surface.Children.Add(label);
         }
     }
