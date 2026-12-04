@@ -47,7 +47,7 @@ public static class LifeCalendarBuilder
 
     static int DotsLived(DateOnly birthDate, DateOnly today, int expectedYears, int total)
     {
-        if (today <= birthDate)
+        if (today < birthDate)
             return 0;
 
         var age = AgeInYears(birthDate, today);
@@ -55,9 +55,20 @@ public static class LifeCalendarBuilder
             return total;
 
         var yearStart = birthDate.AddYears(age);
-        var yearDays = birthDate.AddYears(age + 1).DayNumber - yearStart.DayNumber;
-        var into = today.DayNumber - yearStart.DayNumber;
-        return age * LifeCalendar.DotsPerYear + (int)((long)into * LifeCalendar.DotsPerYear / yearDays);
+        // A finished year still fills all 48 squares. This year adds one square each Friday,
+        // whatever weekday the birthday was, and stops on the last square until the next birthday.
+        var intoYear = Math.Min(FridaysElapsed(yearStart, today), LifeCalendar.DotsPerYear - 1);
+        return age * LifeCalendar.DotsPerYear + intoYear;
+    }
+
+    static int FridaysElapsed(DateOnly yearStart, DateOnly today)
+    {
+        var daysUntilFriday = ((int)DayOfWeek.Friday - (int)yearStart.DayOfWeek + 7) % 7;
+        var firstFriday = yearStart.AddDays(daysUntilFriday);
+        if (today < firstFriday)
+            return 0;
+
+        return (today.DayNumber - firstFriday.DayNumber) / 7 + 1;
     }
 
     static int DotOffset(int dot, int yearDays)

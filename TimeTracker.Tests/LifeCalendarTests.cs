@@ -57,11 +57,11 @@ public class LifeCalendarTests
     {
         var calendar = LifeCalendarBuilder.Build(Birth, Birth.AddDays(100));
 
-        Assert.Equal(13, calendar.DotsLived);
-        Assert.Equal(13, calendar.CurrentDotIndex);
-        Assert.Equal(LifeDotState.Lived, calendar.Years[0].Dots[12].State);
-        Assert.Equal(LifeDotState.Current, calendar.Years[0].Dots[13].State);
-        Assert.Equal(LifeDotState.Remaining, calendar.Years[0].Dots[14].State);
+        Assert.Equal(14, calendar.DotsLived);
+        Assert.Equal(14, calendar.CurrentDotIndex);
+        Assert.Equal(LifeDotState.Lived, calendar.Years[0].Dots[13].State);
+        Assert.Equal(LifeDotState.Current, calendar.Years[0].Dots[14].State);
+        Assert.Equal(LifeDotState.Remaining, calendar.Years[0].Dots[15].State);
     }
 
     [Fact]
@@ -78,18 +78,55 @@ public class LifeCalendarTests
     }
 
     [Fact]
-    public void A_partial_slice_stays_on_the_current_dot()
+    public void The_current_year_adds_one_week_on_each_Friday()
     {
-        var calendar = LifeCalendarBuilder.Build(Birth, Birth.AddDays(7));
+        // 1990-01-01 is a Monday. That week does not count until Friday the 5th.
+        var beforeFriday = LifeCalendarBuilder.Build(Birth, new DateOnly(1990, 1, 4));
+        Assert.Equal(0, beforeFriday.DotsLived);
+        Assert.Equal(LifeDotState.Current, beforeFriday.Years[0].Dots[0].State);
 
-        Assert.Equal(0, calendar.DotsLived);
-        Assert.Equal(0, calendar.CurrentDotIndex);
-        Assert.Equal(LifeDotState.Current, calendar.Years[0].Dots[0].State);
+        var friday = LifeCalendarBuilder.Build(Birth, new DateOnly(1990, 1, 5));
+        Assert.Equal(1, friday.DotsLived);
+        Assert.Equal(LifeDotState.Lived, friday.Years[0].Dots[0].State);
+        Assert.Equal(LifeDotState.Current, friday.Years[0].Dots[1].State);
 
-        var next = LifeCalendarBuilder.Build(Birth, Birth.AddDays(8));
-        Assert.Equal(1, next.DotsLived);
-        Assert.Equal(LifeDotState.Current, next.Years[0].Dots[1].State);
-        Assert.Equal(Birth.AddDays(8), next.Years[0].Dots[1].Start);
+        var nextThursday = LifeCalendarBuilder.Build(Birth, new DateOnly(1990, 1, 11));
+        Assert.Equal(1, nextThursday.DotsLived);
+
+        var nextFriday = LifeCalendarBuilder.Build(Birth, new DateOnly(1990, 1, 12));
+        Assert.Equal(2, nextFriday.DotsLived);
+        Assert.Equal(LifeDotState.Current, nextFriday.Years[0].Dots[2].State);
+    }
+
+    [Fact]
+    public void A_birthday_on_Friday_counts_that_day_and_a_later_birthday_waits_for_the_next_Friday()
+    {
+        var fridayBirth = new DateOnly(1990, 1, 5);
+        Assert.Equal(1, LifeCalendarBuilder.Build(fridayBirth, fridayBirth).DotsLived);
+
+        var saturdayBirth = new DateOnly(1990, 1, 6);
+        Assert.Equal(0, LifeCalendarBuilder.Build(saturdayBirth, saturdayBirth).DotsLived);
+        Assert.Equal(0, LifeCalendarBuilder.Build(saturdayBirth, new DateOnly(1990, 1, 11)).DotsLived);
+        Assert.Equal(1, LifeCalendarBuilder.Build(saturdayBirth, new DateOnly(1990, 1, 12)).DotsLived);
+    }
+
+    [Fact]
+    public void Extra_Fridays_stay_on_the_last_square_until_the_next_birthday()
+    {
+        var calendar = LifeCalendarBuilder.Build(Birth, new DateOnly(1990, 12, 31));
+
+        Assert.Equal(47, calendar.DotsLived);
+        Assert.Equal(47, calendar.CurrentDotIndex);
+        Assert.Equal(LifeDotState.Current, calendar.Years[0].Dots[47].State);
+        Assert.Equal(0, calendar.AgeYears);
+    }
+
+    [Fact]
+    public void Dot_starts_stay_on_equal_slices_of_the_year()
+    {
+        var calendar = LifeCalendarBuilder.Build(Birth, Birth.AddDays(8));
+
+        Assert.Equal(Birth.AddDays(8), calendar.Years[0].Dots[1].Start);
     }
 
     [Fact]
@@ -112,11 +149,12 @@ public class LifeCalendarTests
     {
         var calendar = LifeCalendarBuilder.Build(Birth, Birth.AddYears(36).AddDays(92));
 
-        Assert.Equal(36 * 48 + 12, calendar.DotsLived);
+        Assert.Equal(36 * 48 + 14, calendar.DotsLived);
         Assert.Equal(36, calendar.YearsLived);
         Assert.Equal(36, calendar.AgeYears);
-        Assert.Equal(12, calendar.DotsIntoYear);
-        Assert.Equal(LifeDotState.Current, calendar.Years[36].Dots[12].State);
+        Assert.Equal(14, calendar.DotsIntoYear);
+        Assert.Equal(LifeDotState.Lived, calendar.Years[35].Dots[47].State);
+        Assert.Equal(LifeDotState.Current, calendar.Years[36].Dots[14].State);
     }
 
     [Fact]
