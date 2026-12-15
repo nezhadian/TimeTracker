@@ -50,26 +50,6 @@ public static class HistoryTimelineBuilder
         };
     }
 
-    public static string FormatListTitle(DateOnly date)
-        => date.ToDateTime(TimeOnly.MinValue).ToString("ddd, d MMM yyyy", CultureInfo.CurrentCulture);
-
-    public static string FormatListSubtitle(DayFile day, DateTimeOffset now)
-    {
-        var view = Build(day, now);
-        var work = view.Events.Where(item => item.Kind == HistoryEventKind.Work).Sum(item => item.Seconds);
-        var stopped = view.Events.Where(item => item.Kind != HistoryEventKind.Work).Sum(item => item.Seconds);
-        var projects = view.Projects.Count;
-        if (work > 0)
-        {
-            var projectLabel = projects == 1 ? "1 project" : $"{projects} projects";
-            return $"{TimeMath.FormatShort(work)} · {projectLabel}";
-        }
-
-        return stopped > 0
-            ? $"{TimeMath.FormatShort(stopped)} stopped"
-            : "No activity";
-    }
-
     public static string FormatBadge(DateOnly date, DateOnly today)
     {
         if (date == today)

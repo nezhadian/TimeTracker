@@ -39,7 +39,22 @@ public partial class MainViewModel : ObservableObject
 
     public ObservableCollection<OverviewProjectItem> OverviewProjects { get; } = [];
 
-    public ObservableCollection<HistoryDayItem> HistoryDays { get; } = [];
+    public HistoryCalendarYear? HistoryYear { get; private set; }
+
+    public int HistoryRevision { get; private set; }
+
+    public DateOnly? HistoryScrollDate
+    {
+        get
+        {
+            if (_displayedHistoryYear == 0)
+                return null;
+            if (_historyToday.Year == _displayedHistoryYear)
+                return _historyToday;
+            var selected = SelectedHistoryDay?.Date;
+            return selected?.Year == _displayedHistoryYear ? selected : null;
+        }
+    }
 
     public ObservableCollection<HistoryEvent> HistoryEvents { get; } = [];
 
@@ -56,6 +71,16 @@ public partial class MainViewModel : ObservableObject
     public IReadOnlyList<HistoryBarSegment> HistoryBarItems { get; private set; } = [];
 
     string _historyStamp = "";
+    readonly HashSet<DateOnly> _loggedHistoryDays = [];
+    Dictionary<DateOnly, HistoryDayLog> _historyLogs = [];
+    bool _historyLogsLoaded;
+    int _historyLogCount;
+    List<int> _historyYears = [];
+    int _displayedHistoryYear;
+    int _historyLoad;
+    int _historyAccuracySeconds = 180;
+    double _historyFallbackGoal = 12;
+    DateOnly _historyToday;
 
     [ObservableProperty]
     private Project? _selectedProject;
@@ -139,6 +164,15 @@ public partial class MainViewModel : ObservableObject
     private string _historyDateText = "History";
 
     [ObservableProperty]
+    private string _historyYearText = "";
+
+    [ObservableProperty]
+    private bool _canGoToPreviousHistoryYear;
+
+    [ObservableProperty]
+    private bool _canGoToNextHistoryYear;
+
+    [ObservableProperty]
     private string _historySummaryText = "Select a day to see its log.";
 
     [ObservableProperty]
@@ -165,8 +199,6 @@ public partial class MainViewModel : ObservableObject
             OnPropertyChanged();
         }
     }
-
-    public bool HasHistoryDays => HistoryDays.Count > 0;
 
     public bool ShowEmptyDayLog => SelectedHistoryDay is not null && !HasHistoryEvents;
 
@@ -306,7 +338,10 @@ public partial class MainViewModel : ObservableObject
             ReloadBreakReasons();
             Refresh();
             if (ShowHistory)
-                LoadHistory();
+            {
+                _historyLogsLoaded = false;
+                StartLoadHistory();
+            }
             if (ShowLifeCalendar)
                 LoadLifeCalendar();
         }
@@ -403,7 +438,7 @@ public partial class MainViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(ShowFocus));
         if (value)
-            LoadHistory();
+            StartLoadHistory();
     }
 
     partial void OnShowLifeCalendarChanged(bool value)
@@ -853,32 +888,178 @@ public partial class MainViewModel : ObservableObject
         LoadLifeCalendar();
     }
 
-    void LoadHistory()
+    void StartLoadHistory()
     {
-        var keep = SelectedHistoryDay?.Date;
+        var version = ++_historyLoad;
         var now = DateTimeOffset.Now;
+        var keep = SelectedHistoryDay?.Date;
+        var accuracy = Math.Max(0, _store.Settings.ReasonThresholdMinutes) * 60;
+        var goal = _store.Settings.DailyGoalHours;
+        var count = _store.CountDays();
+        if (_historyLogsLoaded && count == _historyLogCount)
+        {
+            _historyAccuracySeconds = accuracy;
+            _historyFallbackGoal = goal;
+            _historyLogs = CollectLogs(now);
+            ApplyLoadedHistory(version, now, keep);
+            return;
+        }
+
+        var dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+        Task.Run(() =>
+        {
+            Dictionary<DateOnly, HistoryDayLog> logs;
+            try
+            {
+                logs = _store.ReadHistoryLogs(goal);
+                var today = TimeMath.LocalDate(now);
+                if (_store.DayExists(today))
+                    logs[today] = ReadLog(today, now, goal);
+            }
+            catch
+            {
+                logs = [];
+            }
+
+            dispatcher?.TryEnqueue(() =>
+            {
+                if (version != _historyLoad || !ShowHistory)
+                    return;
+
+                _historyAccuracySeconds = accuracy;
+                _historyFallbackGoal = goal;
+                _historyLogs = logs;
+                _historyLogsLoaded = true;
+                _historyLogCount = count;
+                RememberLoggedDays(logs);
+                ApplyLoadedHistory(version, now, keep);
+            });
+        });
+    }
+
+    void ApplyLoadedHistory(int version, DateTimeOffset now, DateOnly? keep)
+    {
+        if (version != _historyLoad || !ShowHistory)
+            return;
+
         var today = TimeMath.LocalDate(now);
-        var dates = _store.ListDays().OrderByDescending(date => date).ToList();
-        if (_store.DayExists(today) && dates.All(date => date != today))
-            dates.Insert(0, today);
+        _historyToday = today;
+        _historyYears = HistoryCalendarBuilder.AvailableYears(_historyLogs.Keys, today.Year).ToList();
+        var selected = keep ?? (_historyLogs.Count > 0 ? _historyLogs.Keys.Max() : today);
+        _displayedHistoryYear = HistoryCalendarBuilder.DisplayYear(_historyYears, selected);
 
         _suppress++;
         try
         {
-            HistoryDays.Clear();
-            foreach (var date in dates)
-                HistoryDays.Add(CreateDayItem(date, today, now));
-
-            SelectedHistoryDay = HistoryDays.FirstOrDefault(item => item.Date == keep)
-                ?? HistoryDays.FirstOrDefault();
+            SelectedHistoryDay = new HistoryDayItem(selected);
+            PublishHistoryYear();
         }
         finally
         {
             _suppress--;
         }
 
-        OnPropertyChanged(nameof(HasHistoryDays));
         LoadTimeline();
+    }
+
+    [RelayCommand]
+    void ShowPreviousHistoryYear() => ShowHistoryYear(-1);
+
+    [RelayCommand]
+    void ShowNextHistoryYear() => ShowHistoryYear(1);
+
+    [RelayCommand]
+    void SelectHistoryDate(DateOnly date)
+    {
+        if (date == default || SelectedHistoryDay?.Date == date)
+            return;
+
+        foreach (var tile in EnumerateHistoryDays())
+            tile.IsSelected = tile.Date == date;
+        SelectedHistoryDay = new HistoryDayItem(date);
+        BumpHistory();
+    }
+
+    void ShowHistoryYear(int delta)
+    {
+        var year = HistoryCalendarBuilder.Step(_historyYears, _displayedHistoryYear, delta);
+        if (year == _displayedHistoryYear)
+            return;
+
+        _displayedHistoryYear = year;
+        PublishHistoryYear();
+    }
+
+    void PublishHistoryYear()
+    {
+        var calendar = HistoryCalendarBuilder.Build(
+            _displayedHistoryYear,
+            _historyToday == default ? TimeMath.LocalDate(DateTimeOffset.Now) : _historyToday,
+            SelectedHistoryDay?.Date,
+            _historyLogs,
+            _historyAccuracySeconds,
+            _historyFallbackGoal,
+            _historyYears,
+            CultureInfo.CurrentCulture);
+
+        HistoryYear = calendar;
+        OnPropertyChanged(nameof(HistoryYear));
+        OnPropertyChanged(nameof(HistoryScrollDate));
+        BumpHistory();
+        HistoryYearText = _displayedHistoryYear.ToString(CultureInfo.CurrentCulture);
+        CanGoToPreviousHistoryYear = calendar.CanGoPrevious;
+        CanGoToNextHistoryYear = calendar.CanGoNext;
+    }
+
+    Dictionary<DateOnly, HistoryDayLog> CollectLogs(DateTimeOffset now)
+    {
+        var today = TimeMath.LocalDate(now);
+        var count = _store.CountDays();
+        if (_historyLogsLoaded && count == _historyLogCount)
+        {
+            if (_store.DayExists(today))
+                _historyLogs[today] = ReadLog(today, now);
+            else
+                _historyLogs.Remove(today);
+            RememberLoggedDays(_historyLogs);
+            return _historyLogs;
+        }
+
+        var logs = _store.ReadHistoryLogs(_historyFallbackGoal);
+        if (_store.DayExists(today))
+            logs[today] = ReadLog(today, now);
+        _historyLogsLoaded = true;
+        _historyLogCount = count;
+        RememberLoggedDays(logs);
+        return logs;
+    }
+
+    void RememberLoggedDays(Dictionary<DateOnly, HistoryDayLog> logs)
+    {
+        _loggedHistoryDays.Clear();
+        foreach (var date in logs.Keys)
+            _loggedHistoryDays.Add(date);
+    }
+
+    HistoryDayLog ReadLog(DateOnly date, DateTimeOffset now)
+        => ReadLog(date, now, _historyFallbackGoal);
+
+    HistoryDayLog ReadLog(DateOnly date, DateTimeOffset now, double fallbackGoal)
+    {
+        var day = _store.LoadDay(date);
+        var goal = day.Totals.DailyGoalHours > 0 ? day.Totals.DailyGoalHours : fallbackGoal;
+        var hasActivity = day.Slices.Count > 0 || day.Stops.Count > 0 || day.Breaks.Count > 0;
+        return new HistoryDayLog(HistoryCalendarBuilder.WorkedSeconds(day, now), goal, hasActivity);
+    }
+
+    IEnumerable<HistoryCalendarDay> EnumerateHistoryDays()
+        => HistoryYear?.Months.SelectMany(month => month.Weeks).SelectMany(week => week.Days)
+           ?? [];
+
+    void BumpHistory()
+    {
+        HistoryRevision++;
+        OnPropertyChanged(nameof(HistoryRevision));
     }
 
     void RefreshHistoryLive(DateTimeOffset now)
@@ -887,31 +1068,48 @@ public partial class MainViewModel : ObservableObject
             return;
 
         var today = TimeMath.LocalDate(now);
-        if (!_store.DayExists(today))
-            return;
-
-        var item = HistoryDays.FirstOrDefault(day => day.Date == today);
-        if (item is null)
+        if (today != _historyToday)
         {
-            HistoryDays.Insert(0, CreateDayItem(today, today, now));
-            OnPropertyChanged(nameof(HasHistoryDays));
-            if (SelectedHistoryDay is null)
+            StartLoadHistory();
+            return;
+        }
+
+        HistoryDayLog? log = null;
+        if (_store.DayExists(today))
+        {
+            log = ReadLog(today, now);
+            _historyLogs[today] = log.Value;
+            if (_loggedHistoryDays.Add(today))
             {
-                _suppress++;
-                try
+                _historyLogCount = _store.CountDays();
+                var years = HistoryCalendarBuilder.AvailableYears(_loggedHistoryDays, today.Year);
+                if (!years.SequenceEqual(_historyYears))
                 {
-                    SelectedHistoryDay = HistoryDays[0];
-                }
-                finally
-                {
-                    _suppress--;
+                    _historyYears = years.ToList();
+                    var index = _historyYears.IndexOf(_displayedHistoryYear);
+                    CanGoToPreviousHistoryYear = index > 0;
+                    CanGoToNextHistoryYear = index >= 0 && index < _historyYears.Count - 1;
                 }
             }
         }
-        else
+
+        var changed = false;
+        foreach (var tile in EnumerateHistoryDays())
         {
-            ApplyDayItem(item, today, now);
+            if (tile.Date == today)
+            {
+                changed |= tile.SetAppearance(
+                    today,
+                    log,
+                    _historyAccuracySeconds,
+                    _historyFallbackGoal,
+                    SelectedHistoryDay?.Date,
+                    CultureInfo.CurrentCulture);
+            }
         }
+
+        if (changed)
+            BumpHistory();
 
         if (SelectedHistoryDay?.Date != today)
             return;
@@ -969,9 +1167,7 @@ public partial class MainViewModel : ObservableObject
         if (SelectedHistoryDay is null)
         {
             HistoryDateText = "History";
-            HistorySummaryText = HasHistoryDays
-                ? "Select a day to see its log."
-                : "No days logged yet.";
+            HistorySummaryText = "Select a day to see its log.";
             HasHistoryEvents = false;
             HasHistoryStops = false;
             HistoryOverviewProjects.Clear();
@@ -1044,21 +1240,6 @@ public partial class MainViewModel : ObservableObject
         }
 
         HasHistoryStops = HistoryStops.Count > 0;
-    }
-
-    HistoryDayItem CreateDayItem(DateOnly date, DateOnly today, DateTimeOffset now)
-    {
-        var item = new HistoryDayItem(date);
-        ApplyDayItem(item, today, now);
-        return item;
-    }
-
-    void ApplyDayItem(HistoryDayItem item, DateOnly today, DateTimeOffset now)
-    {
-        var day = _store.LoadDay(item.Date);
-        item.Title = HistoryTimelineBuilder.FormatListTitle(item.Date);
-        item.Subtitle = HistoryTimelineBuilder.FormatListSubtitle(day, now);
-        item.Badge = HistoryTimelineBuilder.FormatBadge(item.Date, today);
     }
 
     [RelayCommand]

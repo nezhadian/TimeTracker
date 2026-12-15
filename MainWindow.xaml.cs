@@ -9,6 +9,8 @@ public sealed partial class MainWindow : Window
 {
     readonly MainViewModel _viewModel;
     readonly Microsoft.UI.Xaml.DispatcherTimer _timer;
+    int _historyScrollAttempts;
+    bool _scrollHistory;
 
     public MainWindow(MainViewModel viewModel)
     {
@@ -46,7 +48,48 @@ public sealed partial class MainWindow : Window
         _viewModel.ShowHistory = tag == "history";
         _viewModel.ShowLifeCalendar = tag == "life";
         if (_viewModel.ShowHistory)
+        {
             HistoryTimelineScroll.ChangeView(0, 0, null, disableAnimation: true);
+            _historyScrollAttempts = 0;
+            _scrollHistory = true;
+        }
+    }
+
+    void HistoryYearGrid_Ready(object sender, EventArgs e) => ScrollHistoryToToday();
+
+    void ScrollHistoryToToday()
+    {
+        if (!_scrollHistory)
+            return;
+
+        var date = _viewModel.HistoryScrollDate;
+        if (date is not DateOnly target || HistoryCalendarScroll.ViewportHeight <= 0)
+        {
+            RetryHistoryScroll();
+            return;
+        }
+
+        var offset = HistoryYearGrid.GetOffset(target);
+        if (offset is null)
+        {
+            RetryHistoryScroll();
+            return;
+        }
+
+        var y = offset.Value - Math.Max(0, (HistoryCalendarScroll.ViewportHeight - 40) / 2);
+        HistoryCalendarScroll.ChangeView(null, Math.Max(0, y), null, disableAnimation: true);
+        _scrollHistory = false;
+    }
+
+    void RetryHistoryScroll()
+    {
+        if (_historyScrollAttempts++ >= 4)
+        {
+            _scrollHistory = false;
+            return;
+        }
+
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, ScrollHistoryToToday);
     }
 
     void HistoryLogTabs_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)

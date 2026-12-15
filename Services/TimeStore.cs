@@ -123,6 +123,49 @@ public sealed class TimeStore
         AtomicWrite(DayPath(date), JsonSerializer.Serialize(day, Json));
     }
 
+    public int CountDays()
+    {
+        var dir = DaysDirectory;
+        if (!Directory.Exists(dir))
+            return 0;
+
+        var count = 0;
+        foreach (var file in Directory.EnumerateFiles(dir, "*.json"))
+        {
+            if (DateOnly.TryParse(Path.GetFileNameWithoutExtension(file), out _))
+                count++;
+        }
+
+        return count;
+    }
+
+    public Dictionary<DateOnly, HistoryDayLog> ReadHistoryLogs(double fallbackGoalHours)
+    {
+        var logs = new Dictionary<DateOnly, HistoryDayLog>();
+        var dir = DaysDirectory;
+        if (!Directory.Exists(dir))
+            return logs;
+
+        foreach (var file in Directory.EnumerateFiles(dir, "*.json"))
+        {
+            if (!DateOnly.TryParse(Path.GetFileNameWithoutExtension(file), out var date))
+                continue;
+
+            byte[] bytes;
+            lock (IoLock)
+            {
+                if (!File.Exists(file))
+                    continue;
+                bytes = File.ReadAllBytes(file);
+            }
+
+            if (HistoryCalendarBuilder.TryReadLog(bytes, fallbackGoalHours, out var log))
+                logs[date] = log;
+        }
+
+        return logs;
+    }
+
     public IEnumerable<DateOnly> ListDays()
     {
         var dir = DaysDirectory;
