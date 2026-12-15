@@ -149,14 +149,12 @@ public sealed partial class HistoryYearView : UserControl
 
             if (day.ShowFill && day.FillHeight > 0)
             {
-                var full = day.FillHeight >= TileHeight - 0.5;
-                var fill = new Rectangle
+                var fill = new Border
                 {
                     Width = TileWidth,
                     Height = day.FillHeight,
-                    RadiusX = full ? 6 : 0,
-                    RadiusY = full ? 6 : 0,
-                    Fill = Brush(day.FillColor),
+                    CornerRadius = new CornerRadius(6),
+                    Background = Brush(day.FillColor),
                     IsHitTestVisible = false
                 };
                 Place(fill, x, y + TileHeight - day.FillHeight);

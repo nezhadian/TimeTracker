@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using TimeTracker.Controls;
 using TimeTracker.Services;
 using TimeTracker.ViewModels;
 
@@ -9,7 +10,9 @@ public sealed partial class MainWindow : Window
 {
     readonly MainViewModel _viewModel;
     readonly Microsoft.UI.Xaml.DispatcherTimer _timer;
+    Microsoft.UI.Dispatching.DispatcherQueueTimer? _historyScrollTimer;
     int _historyScrollAttempts;
+    int _historyScrollStable;
     bool _scrollHistory;
 
     public MainWindow(MainViewModel viewModel)
@@ -45,51 +48,99 @@ public sealed partial class MainWindow : Window
     void Nav_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
         var tag = (args.SelectedItem as NavigationViewItem)?.Tag as string;
-        _viewModel.ShowHistory = tag == "history";
+        var showHistory = tag == "history";
+        if (showHistory)
+            BeginHistoryScroll();
+        else
+            StopHistoryScroll();
+
+        _viewModel.ShowHistory = showHistory;
         _viewModel.ShowLifeCalendar = tag == "life";
-        if (_viewModel.ShowHistory)
-        {
+        if (showHistory)
             HistoryTimelineScroll.ChangeView(0, 0, null, disableAnimation: true);
-            _historyScrollAttempts = 0;
-            _scrollHistory = true;
-        }
     }
 
-    void HistoryYearGrid_Ready(object sender, EventArgs e) => ScrollHistoryToToday();
-
-    void ScrollHistoryToToday()
+    void HistoryYearGrid_Ready(object sender, EventArgs e)
     {
         if (!_scrollHistory)
             return;
 
-        var date = _viewModel.HistoryScrollDate;
-        if (date is not DateOnly target || HistoryCalendarScroll.ViewportHeight <= 0)
-        {
-            RetryHistoryScroll();
-            return;
-        }
-
-        var offset = HistoryYearGrid.GetOffset(target);
-        if (offset is null)
-        {
-            RetryHistoryScroll();
-            return;
-        }
-
-        var y = offset.Value - Math.Max(0, (HistoryCalendarScroll.ViewportHeight - 40) / 2);
-        HistoryCalendarScroll.ChangeView(null, Math.Max(0, y), null, disableAnimation: true);
-        _scrollHistory = false;
+        _historyScrollAttempts = 0;
+        _historyScrollStable = 0;
+        _historyScrollTimer?.Start();
+        ScrollHistoryToToday();
     }
 
-    void RetryHistoryScroll()
+    void BeginHistoryScroll()
     {
-        if (_historyScrollAttempts++ >= 4)
+        _historyScrollAttempts = 0;
+        _historyScrollStable = 0;
+        _scrollHistory = true;
+        if (_historyScrollTimer is null)
         {
-            _scrollHistory = false;
+            _historyScrollTimer = DispatcherQueue.CreateTimer();
+            _historyScrollTimer.Interval = TimeSpan.FromMilliseconds(32);
+            _historyScrollTimer.IsRepeating = true;
+            _historyScrollTimer.Tick += (_, _) => ScrollHistoryToToday();
+        }
+
+        _historyScrollTimer.Start();
+    }
+
+    void StopHistoryScroll()
+    {
+        _scrollHistory = false;
+        _historyScrollTimer?.Stop();
+    }
+
+    void ScrollHistoryToToday()
+    {
+        if (!_scrollHistory || !_viewModel.ShowHistory)
+        {
+            _historyScrollTimer?.Stop();
             return;
         }
 
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, ScrollHistoryToToday);
+        if (_viewModel.HistoryScrollDate is not DateOnly target)
+        {
+            if (++_historyScrollAttempts > 45)
+                StopHistoryScroll();
+            return;
+        }
+
+        HistoryYearGrid.UpdateLayout();
+        HistoryCalendarScroll.UpdateLayout();
+        var offset = HistoryYearGrid.GetOffset(target);
+        var viewport = HistoryCalendarScroll.ViewportHeight;
+        var extent = HistoryCalendarScroll.ExtentHeight;
+        if (offset is null || viewport <= 1 || HistoryYearGrid.ActualHeight <= 1 || extent + 1 < HistoryYearGrid.ActualHeight)
+        {
+            if (++_historyScrollAttempts > 45)
+                StopHistoryScroll();
+            return;
+        }
+
+        var desired = Math.Max(0, offset.Value - (viewport - HistoryYearView.TileHeight) / 2);
+        var scrollable = HistoryCalendarScroll.ScrollableHeight;
+        if (scrollable <= 0 && desired > 1)
+        {
+            if (++_historyScrollAttempts > 45)
+                StopHistoryScroll();
+            return;
+        }
+
+        var y = Math.Min(desired, Math.Max(0, scrollable));
+        if (Math.Abs(HistoryCalendarScroll.VerticalOffset - y) < 4)
+        {
+            if (++_historyScrollStable >= 2)
+                StopHistoryScroll();
+            return;
+        }
+
+        _historyScrollStable = 0;
+        HistoryCalendarScroll.ChangeView(null, y, null, disableAnimation: true);
+        if (++_historyScrollAttempts > 45)
+            StopHistoryScroll();
     }
 
     void HistoryLogTabs_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
