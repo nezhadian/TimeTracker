@@ -5,6 +5,7 @@ public sealed class TrackerSettings
     public int SessionLengthMinutes { get; set; } = 40;
     public int ReasonThresholdMinutes { get; set; } = 3;
     public double DailyGoalHours { get; set; } = 12;
+    public double WeeklyGoalHours { get; set; } = 50;
     public bool ShowDailyOverview { get; set; }
     public DateOnly? DateOfBirth { get; set; }
     public int ExpectedLifeYears { get; set; } = LifeCalendar.DefaultExpectedYears;

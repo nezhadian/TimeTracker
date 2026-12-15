@@ -23,6 +23,11 @@
           <TextBlock Text="The overall day target shown in the center of the progress ring."
                      Style="{ThemeResource CaptionTextBlockStyle}" TextWrapping="Wrap"/>
 
+          <TextBlock Text="Weekly goal (hours)" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+          <TextBox Text="{Binding WeeklyGoalText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+          <TextBlock Text="The Saturday-to-Friday target in History. The week bar fills with each project's time and is full at this many hours."
+                     Style="{ThemeResource CaptionTextBlockStyle}" TextWrapping="Wrap"/>
+
           <TextBlock Text="Data folder" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
           <Grid ColumnSpacing="8">
             <Grid.ColumnDefinitions>

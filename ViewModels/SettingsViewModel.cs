@@ -51,6 +51,7 @@ public partial class SettingsViewModel : ObservableObject
         var settings = store.Settings;
         TimeAccuracyText = settings.ReasonThresholdMinutes.ToString(CultureInfo.CurrentCulture);
         DailyGoalText = settings.DailyGoalHours.ToString("0.##", CultureInfo.CurrentCulture);
+        WeeklyGoalText = settings.WeeklyGoalHours.ToString("0.##", CultureInfo.CurrentCulture);
         DataFolder = store.DataFolder ?? Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
             "TimeTracker");
@@ -69,6 +70,9 @@ public partial class SettingsViewModel : ObservableObject
 
     [ObservableProperty]
     private string _dailyGoalText = "12";
+
+    [ObservableProperty]
+    private string _weeklyGoalText = "50";
 
     [ObservableProperty]
     private string _dataFolder = "";
@@ -93,6 +97,12 @@ public partial class SettingsViewModel : ObservableObject
             return false;
         }
 
+        if (!TryParseHours(WeeklyGoalText, out var weeklyGoal) || weeklyGoal <= 0 || weeklyGoal > 24 * 7)
+        {
+            ErrorText = "The weekly goal needs to be a number of hours greater than 0 and at most 168.";
+            return false;
+        }
+
         if (string.IsNullOrWhiteSpace(DataFolder))
         {
             ErrorText = "Choose a folder for the history.";
@@ -102,7 +112,7 @@ public partial class SettingsViewModel : ObservableObject
         if (!TryBuildProjects(out var savedProjects))
             return false;
 
-        return Save(_store.Settings.SessionLengthMinutes, threshold, dailyGoal, DataFolder.Trim(), savedProjects);
+        return Save(_store.Settings.SessionLengthMinutes, threshold, dailyGoal, weeklyGoal, DataFolder.Trim(), savedProjects);
     }
 
     public bool TrySaveProjects()
@@ -116,6 +126,7 @@ public partial class SettingsViewModel : ObservableObject
             current.SessionLengthMinutes,
             current.ReasonThresholdMinutes,
             current.DailyGoalHours,
+            current.WeeklyGoalHours,
             _store.DataFolder ?? DataFolder,
             savedProjects);
     }
@@ -190,13 +201,14 @@ public partial class SettingsViewModel : ObservableObject
         return true;
     }
 
-    bool Save(int sessionLength, int threshold, double dailyGoal, string folder, List<Project> savedProjects)
+    bool Save(int sessionLength, int threshold, double dailyGoal, double weeklyGoal, string folder, List<Project> savedProjects)
     {
         var settings = new TrackerSettings
         {
             SessionLengthMinutes = sessionLength,
             ReasonThresholdMinutes = threshold,
             DailyGoalHours = dailyGoal,
+            WeeklyGoalHours = weeklyGoal,
             ShowDailyOverview = _store.Settings.ShowDailyOverview,
             DateOfBirth = _store.Settings.DateOfBirth,
             ExpectedLifeYears = _store.Settings.ExpectedLifeYears,

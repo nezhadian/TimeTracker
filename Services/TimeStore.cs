@@ -290,6 +290,8 @@ public sealed class TimeStore
             settings.ReasonThresholdMinutes = 3;
         if (settings.DailyGoalHours <= 0)
             settings.DailyGoalHours = 12;
+        if (settings.WeeklyGoalHours <= 0)
+            settings.WeeklyGoalHours = 50;
         if (settings.DateOfBirth is { } dateOfBirth && dateOfBirth > DateOnly.FromDateTime(DateTime.Now))
             settings.DateOfBirth = null;
         settings.ExpectedLifeYears = LifeCalendar.ClampExpectedYears(settings.ExpectedLifeYears);

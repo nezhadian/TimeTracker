@@ -43,6 +43,10 @@ public partial class MainViewModel : ObservableObject
 
     public int HistoryRevision { get; private set; }
 
+    public long HistoryWeekGoalSeconds { get; private set; } = 50 * 3600;
+
+    public IReadOnlyList<HistoryWeekShare> HistoryWeekShares { get; private set; } = [];
+
     public DateOnly? HistoryScrollDate
     {
         get
@@ -173,6 +177,9 @@ public partial class MainViewModel : ObservableObject
     private bool _canGoToNextHistoryYear;
 
     [ObservableProperty]
+    private bool _showHistoryWeek;
+
+    [ObservableProperty]
     private string _historySummaryText = "Select a day to see its log.";
 
     [ObservableProperty]
@@ -200,7 +207,9 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
-    public bool ShowEmptyDayLog => SelectedHistoryDay is not null && !HasHistoryEvents;
+    public bool ShowHistoryDay => SelectedHistoryDay is not null && !ShowHistoryWeek;
+
+    public bool ShowEmptyDayLog => ShowHistoryDay && !HasHistoryEvents;
 
     public bool ShowAllHistoryLogs => HasHistoryEvents && !ShowStopHistory;
 
@@ -453,10 +462,20 @@ public partial class MainViewModel : ObservableObject
     partial void OnSelectedHistoryDayChanged(HistoryDayItem? value)
     {
         OnPropertyChanged(nameof(ShowEmptyDayLog));
+        OnPropertyChanged(nameof(ShowHistoryDay));
         OnPropertyChanged(nameof(HasSelectedHistoryDay));
         if (_suppress > 0)
             return;
-        LoadTimeline();
+        if (ShowHistoryWeek)
+            LoadWeekSummary();
+        else
+            LoadTimeline();
+    }
+
+    partial void OnShowHistoryWeekChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ShowHistoryDay));
+        OnPropertyChanged(nameof(ShowEmptyDayLog));
     }
 
     partial void OnHasHistoryEventsChanged(bool value) => NotifyHistoryLogVisibility();
@@ -835,6 +854,8 @@ public partial class MainViewModel : ObservableObject
             }
 
             LoadLifeCalendar();
+            if (ShowHistory)
+                PublishHistoryYear();
         }
         finally
         {
@@ -945,13 +966,15 @@ public partial class MainViewModel : ObservableObject
         var today = TimeMath.LocalDate(now);
         _historyToday = today;
         _historyYears = HistoryCalendarBuilder.AvailableYears(_historyLogs.Keys, today.Year).ToList();
-        var selected = keep ?? (_historyLogs.Count > 0 ? _historyLogs.Keys.Max() : today);
-        _displayedHistoryYear = HistoryCalendarBuilder.DisplayYear(_historyYears, selected);
+        var anchor = keep ?? today;
+        if (_displayedHistoryYear == 0 || !_historyYears.Contains(_displayedHistoryYear))
+            _displayedHistoryYear = HistoryCalendarBuilder.DisplayYear(_historyYears, anchor);
 
         _suppress++;
         try
         {
-            SelectedHistoryDay = new HistoryDayItem(selected);
+            ShowHistoryWeek = false;
+            SelectedHistoryDay = new HistoryDayItem(anchor);
             PublishHistoryYear();
         }
         finally
@@ -971,13 +994,46 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     void SelectHistoryDate(DateOnly date)
     {
-        if (date == default || SelectedHistoryDay?.Date == date)
+        if (date == default)
             return;
 
-        foreach (var tile in EnumerateHistoryDays())
-            tile.IsSelected = tile.Date == date;
-        SelectedHistoryDay = new HistoryDayItem(date);
+        ShowHistoryWeek = false;
+        MarkHistorySelection(date, week: false);
+        if (SelectedHistoryDay?.Date == date)
+            LoadTimeline();
+        else
+            SelectedHistoryDay = new HistoryDayItem(date);
         BumpHistory();
+    }
+
+    [RelayCommand]
+    void SelectHistoryWeek(DateOnly date)
+    {
+        if (date == default)
+            return;
+
+        var start = HistoryCalendarBuilder.WeekStart(date);
+        ShowHistoryWeek = true;
+        MarkHistorySelection(start, week: true);
+        if (SelectedHistoryDay?.Date == start)
+            LoadWeekSummary();
+        else
+            SelectedHistoryDay = new HistoryDayItem(start);
+        BumpHistory();
+    }
+
+    void MarkHistorySelection(DateOnly? date, bool week)
+    {
+        if (HistoryYear is null)
+            return;
+
+        var start = date is DateOnly day ? HistoryCalendarBuilder.WeekStart(day) : (DateOnly?)null;
+        foreach (var item in HistoryYear.Weeks)
+        {
+            item.IsSelected = week && item.Start == start;
+            foreach (var tile in item.Days)
+                tile.IsSelected = !week && tile.Date == date;
+        }
     }
 
     void ShowHistoryYear(int delta)
@@ -1000,9 +1056,11 @@ public partial class MainViewModel : ObservableObject
             _historyAccuracySeconds,
             _historyFallbackGoal,
             _historyYears,
-            CultureInfo.CurrentCulture);
+            CultureInfo.CurrentCulture,
+            _store.Settings.DateOfBirth);
 
         HistoryYear = calendar;
+        MarkHistorySelection(SelectedHistoryDay?.Date, ShowHistoryWeek);
         OnPropertyChanged(nameof(HistoryYear));
         OnPropertyChanged(nameof(HistoryScrollDate));
         BumpHistory();
@@ -1053,8 +1111,7 @@ public partial class MainViewModel : ObservableObject
     }
 
     IEnumerable<HistoryCalendarDay> EnumerateHistoryDays()
-        => HistoryYear?.Months.SelectMany(month => month.Weeks).SelectMany(week => week.Days)
-           ?? [];
+        => HistoryYear?.Weeks.SelectMany(week => week.Days) ?? [];
 
     void BumpHistory()
     {
@@ -1103,7 +1160,7 @@ public partial class MainViewModel : ObservableObject
                     log,
                     _historyAccuracySeconds,
                     _historyFallbackGoal,
-                    SelectedHistoryDay?.Date,
+                    ShowHistoryWeek ? null : SelectedHistoryDay?.Date,
                     CultureInfo.CurrentCulture);
             }
         }
@@ -1111,47 +1168,66 @@ public partial class MainViewModel : ObservableObject
         if (changed)
             BumpHistory();
 
-        if (SelectedHistoryDay?.Date != today)
+        if (SelectedHistoryDay is not { } selected)
             return;
 
-        var day = _store.LoadDay(today);
-        var stamp = HistoryTimelineBuilder.Stamp(day);
-        if (stamp != _historyStamp)
+        if (!ShowHistoryWeek)
         {
-            LoadTimeline();
-            return;
-        }
+            if (selected.Date != today || !_store.DayExists(today))
+                return;
 
-        foreach (var ev in HistoryEvents.Where(item => item.Open))
-        {
-            if (ev.Kind == HistoryEventKind.Work)
+            var day = _store.LoadDay(today);
+            var dayStamp = HistoryTimelineBuilder.Stamp(day);
+            if (dayStamp != _historyStamp)
             {
-                var slice = day.Slices.FirstOrDefault(item => item.Open && item.Start == ev.Start);
-                if (slice is null)
-                    continue;
-                var seconds = slice.Seconds > 0 ? slice.Seconds : TimeMath.SecondsBetween(slice.Start, now);
-                HistoryTimelineBuilder.RefreshTiming(ev, null, seconds, true);
+                LoadTimeline();
+                return;
             }
-            else
+
+            foreach (var ev in HistoryEvents.Where(item => item.Open))
             {
-                var stop = day.Stops.FirstOrDefault(item => item.Open && item.Start == ev.Start);
-                if (stop is not null)
+                if (ev.Kind == HistoryEventKind.Work)
                 {
-                    var seconds = stop.Seconds > 0 ? stop.Seconds : TimeMath.SecondsBetween(stop.Start, now);
+                    var slice = day.Slices.FirstOrDefault(item => item.Open && item.Start == ev.Start);
+                    if (slice is null)
+                        continue;
+                    var seconds = slice.Seconds > 0 ? slice.Seconds : TimeMath.SecondsBetween(slice.Start, now);
                     HistoryTimelineBuilder.RefreshTiming(ev, null, seconds, true);
-                    continue;
                 }
+                else
+                {
+                    var stop = day.Stops.FirstOrDefault(item => item.Open && item.Start == ev.Start);
+                    if (stop is not null)
+                    {
+                        var seconds = stop.Seconds > 0 ? stop.Seconds : TimeMath.SecondsBetween(stop.Start, now);
+                        HistoryTimelineBuilder.RefreshTiming(ev, null, seconds, true);
+                        continue;
+                    }
 
-                var entry = day.Breaks.FirstOrDefault(item => item.Open && item.Start == ev.Start);
-                if (entry is null)
-                    continue;
-                HistoryTimelineBuilder.RefreshTiming(ev, null, TimeMath.SecondsBetween(entry.Start, now), true);
+                    var entry = day.Breaks.FirstOrDefault(item => item.Open && item.Start == ev.Start);
+                    if (entry is null)
+                        continue;
+                    HistoryTimelineBuilder.RefreshTiming(ev, null, TimeMath.SecondsBetween(entry.Start, now), true);
+                }
             }
+
+            HistorySummaryText = HistoryTimelineBuilder.Build(day, now).SummaryText;
+            BindHistoryRings(day);
+            SyncHistoryStops();
+            return;
         }
 
-        HistorySummaryText = HistoryTimelineBuilder.Build(day, now).SummaryText;
-        BindHistoryRings(day);
-        SyncHistoryStops();
+        var start = HistoryCalendarBuilder.WeekStart(selected.Date);
+        if (today < start || today > start.AddDays(6))
+            return;
+
+        var todayFile = _store.DayExists(today) ? _store.LoadDay(today) : null;
+        var stamp = todayFile is null ? "" : HistoryTimelineBuilder.Stamp(todayFile);
+        var live = todayFile?.Slices.Any(slice => slice.Open) == true
+            || todayFile?.Stops.Any(stop => stop.Open) == true
+            || todayFile?.Breaks.Any(entry => entry.Open) == true;
+        if (stamp != _historyStamp || live)
+            LoadWeekSummary();
     }
 
     void LoadTimeline()
@@ -1163,11 +1239,16 @@ public partial class MainViewModel : ObservableObject
         HistoryOverviewSegments = [];
         _historyStamp = "";
         OnPropertyChanged(nameof(HasSelectedHistoryDay));
+        OnPropertyChanged(nameof(ShowHistoryDay));
 
-        if (SelectedHistoryDay is null)
+        if (SelectedHistoryDay is null || ShowHistoryWeek)
         {
-            HistoryDateText = "History";
-            HistorySummaryText = "Select a day to see its log.";
+            if (SelectedHistoryDay is null)
+            {
+                HistoryDateText = "History";
+                HistorySummaryText = "Select a day to see its log.";
+            }
+
             HasHistoryEvents = false;
             HasHistoryStops = false;
             HistoryOverviewProjects.Clear();
@@ -1195,9 +1276,61 @@ public partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(HistoryBarItems));
     }
 
-    void SyncHistoryStops()
+    void LoadWeekSummary()
     {
-        var next = HistoryTimelineBuilder.BuildStopTotals(HistoryEvents);
+        HistoryProjects.Clear();
+        OnPropertyChanged(nameof(HasSelectedHistoryDay));
+
+        if (SelectedHistoryDay is null)
+        {
+            HistoryDateText = "History";
+            HistorySummaryText = "Select a week to see its summary.";
+            HistoryGoalHoursNumber = TimeMath.FormatGoalNumber(_store.Settings.WeeklyGoalHours);
+            HistoryWeekGoalSeconds = (long)Math.Round(_store.Settings.WeeklyGoalHours * 3600d, MidpointRounding.AwayFromZero);
+            HistoryWeekShares = [];
+            HistoryStops.Clear();
+            HasHistoryStops = false;
+            _historyStamp = "";
+            OnPropertyChanged(nameof(HistoryWeekGoalSeconds));
+            OnPropertyChanged(nameof(HistoryWeekShares));
+            return;
+        }
+
+        var now = DateTimeOffset.Now;
+        var start = HistoryCalendarBuilder.WeekStart(SelectedHistoryDay.Date);
+        var days = new List<DayFile>(7);
+        for (var offset = 0; offset < 7; offset++)
+            days.Add(_store.LoadDay(start.AddDays(offset)));
+
+        var summary = HistoryWeekSummaryBuilder.Build(
+            start,
+            days,
+            _store.Settings.WeeklyGoalHours,
+            now,
+            _store.Settings.DateOfBirth,
+            CultureInfo.CurrentCulture);
+        HistoryDateText = summary.Title;
+        HistorySummaryText = summary.WorkText;
+        HistoryGoalHoursNumber = TimeMath.FormatGoalNumber(_store.Settings.WeeklyGoalHours);
+        HistoryWeekGoalSeconds = summary.GoalSeconds;
+        HistoryWeekShares = summary.Shares;
+        foreach (var project in summary.Projects)
+            HistoryProjects.Add(project);
+
+        var weekEvents = days.SelectMany(day => HistoryTimelineBuilder.Build(day, now).Events);
+        SyncHistoryStops(weekEvents);
+
+        var today = TimeMath.LocalDate(now);
+        _historyStamp = today >= start && today <= start.AddDays(6) && _store.DayExists(today)
+            ? HistoryTimelineBuilder.Stamp(_store.LoadDay(today))
+            : "";
+        OnPropertyChanged(nameof(HistoryWeekGoalSeconds));
+        OnPropertyChanged(nameof(HistoryWeekShares));
+    }
+
+    void SyncHistoryStops(IEnumerable<HistoryEvent>? events = null)
+    {
+        var next = HistoryTimelineBuilder.BuildStopTotals(events ?? HistoryEvents);
         var incoming = next.Select(item => item.Key).ToHashSet(StringComparer.Ordinal);
         for (var i = HistoryStops.Count - 1; i >= 0; i--)
         {

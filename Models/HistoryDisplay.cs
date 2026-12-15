@@ -37,6 +37,14 @@ public sealed partial class HistoryEvent : ObservableObject
     private string _toolTip = "";
 }
 
+public sealed class HistoryWeekShare
+{
+    public string Name { get; init; } = "";
+    public string Color { get; init; } = "#2EE59D";
+    public long Seconds { get; init; }
+    public string ToolTip { get; init; } = "";
+}
+
 public sealed class HistoryProjectTotal
 {
     public string ProjectId { get; init; } = "";

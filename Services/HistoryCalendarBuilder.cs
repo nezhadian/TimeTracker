@@ -16,20 +16,15 @@ public sealed class HistoryCalendarYear
     public bool CanGoPrevious { get; init; }
     public bool CanGoNext { get; init; }
     public IReadOnlyList<string> WeekdayHeaders { get; init; } = [];
-    public IReadOnlyList<HistoryCalendarMonth> Months { get; init; } = [];
-}
-
-public sealed class HistoryCalendarMonth
-{
-    public string Name { get; init; } = "";
-    public string Color { get; init; } = "#64748B";
-    public IReadOnlyList<string> WeekdayHeaders { get; init; } = [];
     public IReadOnlyList<HistoryCalendarWeek> Weeks { get; init; } = [];
-    public IReadOnlyList<HistoryCalendarDay> Days { get; init; } = [];
 }
 
 public sealed class HistoryCalendarWeek
 {
+    public DateOnly Start { get; init; }
+    public int? LifeWeekNumber { get; init; }
+    public string LifeWeekLabel { get; init; } = "";
+    public bool IsSelected { get; set; }
     public IReadOnlyList<HistoryCalendarDay> Days { get; init; } = [];
 }
 
@@ -309,42 +304,33 @@ public static class HistoryCalendarBuilder
         int accuracySeconds,
         double fallbackGoalHours,
         IReadOnlyList<int> availableYears,
-        CultureInfo? culture = null)
+        CultureInfo? culture = null,
+        DateOnly? birthDate = null)
     {
         culture ??= CultureInfo.CurrentCulture;
         var headers = WeekdayHeaders(culture);
-        var months = new List<HistoryCalendarMonth>(12);
-        for (var month = 1; month <= 12; month++)
+        var weeks = new List<HistoryCalendarWeek>();
+        var gridStart = WeekStart(new DateOnly(year, 1, 1));
+        var gridEnd = WeekStart(new DateOnly(year, 12, 31));
+        for (var cursor = gridStart; cursor <= gridEnd; cursor = cursor.AddDays(7))
         {
-            var first = new DateOnly(year, month, 1);
-            var last = new DateOnly(year, month, DateTime.DaysInMonth(year, month));
-            var gridStart = SaturdayOnOrBefore(first);
-            var gridEnd = FridayOnOrAfter(last);
-            var weeks = new List<HistoryCalendarWeek>();
-            var flat = new List<HistoryCalendarDay>();
-            for (var cursor = gridStart; cursor <= gridEnd; cursor = cursor.AddDays(7))
+            var lifeWeek = LifeWeekNumber(birthDate, cursor);
+            var days = new List<HistoryCalendarDay>(7);
+            for (var offset = 0; offset < 7; offset++)
             {
-                var days = new List<HistoryCalendarDay>(7);
-                for (var offset = 0; offset < 7; offset++)
-                {
-                    var date = cursor.AddDays(offset);
-                    if (date.Month == month && date.Year == year)
-                        days.Add(CreateDay(date, today, selected, logs, accuracySeconds, fallbackGoalHours, culture));
-                    else
-                        days.Add(new HistoryCalendarDay { IsOutsideMonth = true });
-                }
-
-                weeks.Add(new HistoryCalendarWeek { Days = days });
-                flat.AddRange(days);
+                var date = cursor.AddDays(offset);
+                if (date.Year == year)
+                    days.Add(CreateDay(date, today, selected, logs, accuracySeconds, fallbackGoalHours, culture));
+                else
+                    days.Add(new HistoryCalendarDay { IsOutsideMonth = true });
             }
 
-            months.Add(new HistoryCalendarMonth
+            weeks.Add(new HistoryCalendarWeek
             {
-                Name = culture.DateTimeFormat.GetMonthName(month),
-                Color = ColorUtil.Palette[month - 1],
-                WeekdayHeaders = headers,
-                Weeks = weeks,
-                Days = flat
+                Start = cursor,
+                LifeWeekNumber = lifeWeek,
+                LifeWeekLabel = LifeWeekLabel(lifeWeek),
+                Days = days
             });
         }
 
@@ -364,9 +350,28 @@ public static class HistoryCalendarBuilder
             CanGoPrevious = index > 0,
             CanGoNext = index >= 0 && index < availableYears.Count - 1,
             WeekdayHeaders = headers,
-            Months = months
+            Weeks = weeks
         };
     }
+
+    public static DateOnly WeekStart(DateOnly date)
+    {
+        var daysSinceSaturday = ((int)date.DayOfWeek - (int)DayOfWeek.Saturday + 7) % 7;
+        return date.AddDays(-daysSinceSaturday);
+    }
+
+    public static int? LifeWeekNumber(DateOnly? birthDate, DateOnly weekStart)
+    {
+        if (birthDate is not DateOnly birth)
+            return null;
+
+        var first = WeekStart(birth);
+        var number = (weekStart.DayNumber - first.DayNumber) / 7 + 1;
+        return number >= 1 ? number : null;
+    }
+
+    public static string LifeWeekLabel(int? number)
+        => number is > 0 ? "#" + number.Value.ToString("0000", CultureInfo.InvariantCulture) : "";
 
     public static string Unsaturated(string hex)
     {
@@ -428,18 +433,6 @@ public static class HistoryCalendarBuilder
             names[(int)DayOfWeek.Thursday],
             names[(int)DayOfWeek.Friday]
         ];
-    }
-
-    static DateOnly SaturdayOnOrBefore(DateOnly date)
-    {
-        var daysSinceSaturday = ((int)date.DayOfWeek - (int)DayOfWeek.Saturday + 7) % 7;
-        return date.AddDays(-daysSinceSaturday);
-    }
-
-    static DateOnly FridayOnOrAfter(DateOnly date)
-    {
-        var daysUntilFriday = ((int)DayOfWeek.Friday - (int)date.DayOfWeek + 7) % 7;
-        return date.AddDays(daysUntilFriday);
     }
 
     static void RgbToHsl(byte red, byte green, byte blue, out double hue, out double saturation, out double lightness)

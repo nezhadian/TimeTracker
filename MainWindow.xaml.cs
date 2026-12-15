@@ -56,8 +56,6 @@ public sealed partial class MainWindow : Window
 
         _viewModel.ShowHistory = showHistory;
         _viewModel.ShowLifeCalendar = tag == "life";
-        if (showHistory)
-            HistoryTimelineScroll.ChangeView(0, 0, null, disableAnimation: true);
     }
 
     void HistoryYearGrid_Ready(object sender, EventArgs e)

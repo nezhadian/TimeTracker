@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using TimeTracker.Models;
 using TimeTracker.Services;
 using Xunit;
 
@@ -16,7 +17,7 @@ public class HistoryCalendarTests
     {
         var year = Build(2026);
 
-        var firstWeek = year.Months[0].Weeks[0];
+        var firstWeek = year.Weeks[0];
         Assert.True(firstWeek.Days[0].IsOutsideMonth);
         Assert.Null(firstWeek.Days[0].Date);
         Assert.Equal(new DateOnly(2026, 1, 1), firstWeek.Days[5].Date);
@@ -30,25 +31,23 @@ public class HistoryCalendarTests
     {
         var year = Build(2026);
 
-        Assert.Equal(12, year.Months.Count);
-        Assert.All(year.Months, month =>
+        Assert.NotEmpty(year.Weeks);
+        Assert.All(year.Weeks, week =>
         {
-            Assert.NotEmpty(month.Weeks);
-            Assert.All(month.Weeks, week =>
+            Assert.Equal(7, week.Days.Count);
+            Assert.Equal(DayOfWeek.Saturday, week.Start.DayOfWeek);
+            for (var index = 0; index < 7; index++)
             {
-                Assert.Equal(7, week.Days.Count);
-                for (var index = 0; index < 7; index++)
+                if (week.Days[index].Date is not DateOnly date)
                 {
-                    if (week.Days[index].Date is not DateOnly date)
-                    {
-                        Assert.True(week.Days[index].IsOutsideMonth);
-                        continue;
-                    }
-
-                    Assert.False(week.Days[index].IsOutsideMonth);
-                    Assert.Equal((DayOfWeek)(((int)DayOfWeek.Saturday + index) % 7), date.DayOfWeek);
+                    Assert.True(week.Days[index].IsOutsideMonth);
+                    continue;
                 }
-            });
+
+                Assert.False(week.Days[index].IsOutsideMonth);
+                Assert.Equal(week.Start.AddDays(index), date);
+                Assert.Equal((DayOfWeek)(((int)DayOfWeek.Saturday + index) % 7), date.DayOfWeek);
+            }
         });
     }
 
@@ -60,8 +59,7 @@ public class HistoryCalendarTests
 
         Assert.Equal(365, dates.Count);
         Assert.Equal(dates.Count, dates.Distinct().Count());
-        Assert.DoesNotContain(year.Months[0].Weeks.SelectMany(week => week.Days), day => day.Date?.Month == 2);
-        Assert.DoesNotContain(year.Months[1].Weeks.SelectMany(week => week.Days), day => day.Date?.Month == 1);
+        Assert.All(dates, date => Assert.Equal(2026, date.Year));
     }
 
     [Fact]
@@ -69,27 +67,26 @@ public class HistoryCalendarTests
     {
         var year = Build(2026);
 
-        Assert.Equal(ColorUtil.Palette[0], year.Months[0].Color);
-        Assert.Equal("January", year.Months[0].Name);
-        Assert.Equal(ColorUtil.Palette[11], year.Months[11].Color);
+        Assert.Equal(ColorUtil.Palette[0], Find(year, new DateOnly(2026, 1, 15)).Color);
+        Assert.Equal(ColorUtil.Palette[11], Find(year, new DateOnly(2026, 12, 15)).Color);
 
-        var past = year.Months[0].Weeks[1].Days.First(day => day.Date is not null);
+        var past = Find(year, new DateOnly(2026, 1, 1));
         Assert.True(past.IsElapsed);
         Assert.False(past.ShowFill);
         Assert.Equal(HistoryCalendarBuilder.Disabled(ColorUtil.Palette[0]), past.BackColor);
         Assert.Equal(HistoryCalendarBuilder.DisabledInk(ColorUtil.Palette[0]), past.Foreground);
 
-        var future = year.Months[11].Weeks[1].Days.First(day => day.Date is not null);
+        var future = Find(year, new DateOnly(2026, 12, 15));
         Assert.Equal(HistoryCalendarBuilder.Unsaturated(ColorUtil.Palette[11]), future.BackColor);
         Assert.Equal("#000000", future.Foreground);
         Assert.False(future.ShowFill);
         Assert.False(future.IsElapsed);
 
-        var headers = year.Months[0].WeekdayHeaders;
+        var headers = year.WeekdayHeaders;
         var names = Culture.DateTimeFormat.ShortestDayNames;
         Assert.Equal(names[(int)DayOfWeek.Saturday], headers[0]);
         Assert.Equal(names[(int)DayOfWeek.Friday], headers[6]);
-        Assert.Equal(headers, year.WeekdayHeaders);
+        Assert.Equal(7, headers.Count);
     }
 
     [Fact]
@@ -206,15 +203,18 @@ public class HistoryCalendarTests
         };
         var year = HistoryCalendarBuilder.Build(2026, selected, selected, logged, 180, 12, [2026], Culture);
 
-        var tile = Assert.Single(year.Months.SelectMany(month => month.Weeks).SelectMany(week => week.Days), day => day.Date == selected);
+        var week = Assert.Single(year.Weeks, item => item.Start == selected);
+        Assert.False(week.IsSelected);
+        Assert.Equal("", week.LifeWeekLabel);
+        var tile = Assert.Single(week.Days, day => day.Date == selected);
         Assert.True(tile.IsSelected);
         Assert.True(tile.HasLog);
         Assert.True(tile.IsToday);
         Assert.True(tile.ShowFill);
         Assert.False(tile.ShowTick);
 
-        var ordinary = year.Months[5].Weeks[0].Days.First(day => day.Date is not null);
-        Assert.False(ordinary.IsSelected);
+        var ordinary = year.Weeks.First(item => item.Start.Month == 6).Days.First(day => day.Date is not null);
+        Assert.False(year.Weeks.Single(item => item.Days.Contains(ordinary)).IsSelected);
         Assert.False(ordinary.HasLog);
         Assert.False(ordinary.IsToday);
     }
@@ -266,9 +266,80 @@ public class HistoryCalendarTests
     static HistoryCalendarYear Build(int year)
         => HistoryCalendarBuilder.Build(year, Today, null, NoLogs, 180, 12, [year], Culture);
 
+    [Fact]
+    public void Life_week_numbers_count_Saturday_weeks_from_the_birth_week()
+    {
+        var birth = new DateOnly(1990, 5, 4);
+        Assert.Equal(DayOfWeek.Friday, birth.DayOfWeek);
+        Assert.Equal(new DateOnly(1990, 4, 28), HistoryCalendarBuilder.WeekStart(birth));
+        Assert.Equal(1, HistoryCalendarBuilder.LifeWeekNumber(birth, new DateOnly(1990, 4, 28)));
+        Assert.Equal(2, HistoryCalendarBuilder.LifeWeekNumber(birth, new DateOnly(1990, 5, 5)));
+        Assert.Null(HistoryCalendarBuilder.LifeWeekNumber(birth, new DateOnly(1990, 4, 21)));
+        Assert.Equal("#0001", HistoryCalendarBuilder.LifeWeekLabel(1));
+        Assert.Equal("#1878", HistoryCalendarBuilder.LifeWeekLabel(1878));
+
+        var year = HistoryCalendarBuilder.Build(2026, Today, null, NoLogs, 180, 12, [2026], Culture, birth);
+        Assert.Equal(year.Weeks[0].LifeWeekNumber + 1, year.Weeks[1].LifeWeekNumber);
+        Assert.Equal(HistoryCalendarBuilder.LifeWeekLabel(year.Weeks[0].LifeWeekNumber), year.Weeks[0].LifeWeekLabel);
+        Assert.StartsWith("#", year.Weeks[0].LifeWeekLabel);
+    }
+
+    [Fact]
+    public void Week_summary_totals_projects_and_adds_the_same_pause_across_the_week()
+    {
+        var saturday = new DateOnly(2026, 12, 12);
+        var days = new DayFile[]
+        {
+            new()
+            {
+                Date = "2026-12-12",
+                Slices =
+                [
+                    Slice("beta", "Beta", "#F59E0B", 2 * 3600, saturday.ToDateTime(new TimeOnly(11, 0))),
+                    Slice("alpha", "Alpha", "#3B82F6", 3 * 3600, saturday.ToDateTime(new TimeOnly(9, 0)))
+                ],
+                Stops = [new StopEntry { Kind = "pause", Reason = "Lunch", Seconds = 20 * 60, Start = saturday.ToDateTime(new TimeOnly(13, 0)) }]
+            },
+            new()
+            {
+                Date = "2026-12-13",
+                Slices = [Slice("alpha", "Alpha", "#3B82F6", 3600, saturday.AddDays(1).ToDateTime(new TimeOnly(9, 0)))],
+                Stops = [new StopEntry { Kind = "pause", Reason = "Lunch", Seconds = 50 * 60, Start = saturday.AddDays(1).ToDateTime(new TimeOnly(12, 0)) }],
+                Breaks = [new BreakEntry { Reason = "Walk", Start = saturday.AddDays(1).ToDateTime(new TimeOnly(15, 0)), End = saturday.AddDays(1).ToDateTime(new TimeOnly(16, 30)) }]
+            }
+        };
+
+        var summary = HistoryWeekSummaryBuilder.Build(saturday, days, 50, DateTimeOffset.Now, new DateOnly(1990, 5, 4), Culture);
+
+        Assert.Equal(6 * 3600, summary.WorkSeconds);
+        Assert.Equal(50 * 3600, summary.GoalSeconds);
+        Assert.Contains("Worked 6h of 50h", summary.WorkText);
+        Assert.Equal(["Alpha", "Beta"], summary.Projects.Select(project => project.Name).ToArray());
+
+        var now = DateTimeOffset.Now;
+        var stops = HistoryTimelineBuilder.BuildStopTotals(days.SelectMany(day => HistoryTimelineBuilder.Build(day, now).Events));
+        Assert.Equal(["Walk", "Lunch"], stops.Select(item => item.Label).ToArray());
+        Assert.Equal(90 * 60, stops[0].Seconds);
+        Assert.Equal(70 * 60, stops[1].Seconds);
+        Assert.Equal(2, stops[1].Count);
+        Assert.Equal(4 * 3600, summary.Shares[0].Seconds);
+        Assert.Equal(2 * 3600, summary.Shares[1].Seconds);
+        Assert.StartsWith("#", summary.Title);
+    }
+
+    static WorkSlice Slice(string id, string name, string color, long seconds, DateTime start)
+        => new()
+        {
+            ProjectId = id,
+            Name = name,
+            Color = color,
+            Seconds = seconds,
+            Start = new DateTimeOffset(start)
+        };
+
     static HistoryCalendarDay Find(HistoryCalendarYear year, DateOnly date)
-        => year.Months.SelectMany(month => month.Weeks).SelectMany(week => week.Days).Single(day => day.Date == date);
+        => year.Weeks.SelectMany(week => week.Days).Single(day => day.Date == date);
 
     static IEnumerable<DateOnly> Dates(HistoryCalendarYear year)
-        => year.Months.SelectMany(month => month.Weeks).SelectMany(week => week.Days).Select(day => day.Date).OfType<DateOnly>();
+        => year.Weeks.SelectMany(week => week.Days).Select(day => day.Date).OfType<DateOnly>();
 }
