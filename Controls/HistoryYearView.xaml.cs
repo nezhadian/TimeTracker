@@ -13,13 +13,16 @@ namespace TimeTracker.Controls;
 
 public sealed partial class HistoryYearView : UserControl
 {
-    public const double NameWidth = 88;
+    public const double MonthWidth = 26;
+    public const double NameWidth = 76;
     public const double TileWidth = 42;
     public const double TileHeight = 40;
     const double Gap = 4;
     const double PitchX = TileWidth + Gap;
     const double PitchY = TileHeight + Gap;
     const double HeaderHeight = 22;
+    const double MonthJoin = 8;
+    const double TilesX = MonthWidth + NameWidth;
 
     public static readonly DependencyProperty YearProperty = DependencyProperty.Register(
         nameof(Year),
@@ -84,11 +87,12 @@ public sealed partial class HistoryYearView : UserControl
         if (year is null)
             return null;
 
+        var tops = WeekTops(year);
         for (var index = 0; index < year.Weeks.Count; index++)
         {
             var start = year.Weeks[index].Start;
             if (date >= start && date <= start.AddDays(6))
-                return HeaderHeight + index * PitchY;
+                return tops[index];
         }
 
         return null;
@@ -105,12 +109,12 @@ public sealed partial class HistoryYearView : UserControl
             return;
         }
 
-        var width = NameWidth + 7 * PitchX;
+        var width = TilesX + 7 * PitchX;
         var weekHeader = Text("Week", 11, FontWeights.Normal, Ink());
         weekHeader.Width = NameWidth - 8;
         weekHeader.TextAlignment = TextAlignment.Right;
         weekHeader.Opacity = 0.7;
-        Place(weekHeader, 0, 0);
+        Place(weekHeader, MonthWidth, 0);
 
         for (var column = 0; column < year.WeekdayHeaders.Count && column < 7; column++)
         {
@@ -118,35 +122,103 @@ public sealed partial class HistoryYearView : UserControl
             header.Width = TileWidth;
             header.TextAlignment = TextAlignment.Center;
             header.Opacity = 0.7;
-            Place(header, NameWidth + column * PitchX, 0);
+            Place(header, TilesX + column * PitchX, 0);
         }
 
+        var tops = WeekTops(year);
         for (var index = 0; index < year.Weeks.Count; index++)
-            DrawWeek(year.Weeks[index], HeaderHeight + index * PitchY);
+            DrawWeek(year.Weeks[index], tops[index]);
+        DrawMonthLabels(year, tops);
 
         Width = width;
-        Height = HeaderHeight + year.Weeks.Count * PitchY;
+        Height = year.Weeks.Count == 0 ? HeaderHeight : WeekBottom(year, tops);
         Ready?.Invoke(this, EventArgs.Empty);
+    }
+
+    double[] WeekTops(HistoryCalendarYear year)
+    {
+        var tops = new double[year.Weeks.Count];
+        var y = HeaderHeight;
+        for (var index = 0; index < year.Weeks.Count; index++)
+        {
+            if (StartsCleanMonth(year, index))
+                y += MonthJoin * 2;
+            var join = SplitMonth(year.Weeks[index]) is null ? 0 : MonthJoin;
+            tops[index] = y + join;
+            y += TileHeight + Gap + join * 2;
+        }
+
+        return tops;
+    }
+
+    double WeekBottom(HistoryCalendarYear year, double[] tops)
+    {
+        if (year.Weeks.Count == 0)
+            return HeaderHeight;
+        var last = year.Weeks.Count - 1;
+        var join = SplitMonth(year.Weeks[last]) is null ? 0 : MonthJoin;
+        return tops[last] + TileHeight + join + Gap;
+    }
+
+    void DrawMonthLabels(HistoryCalendarYear year, double[] tops)
+    {
+        var culture = System.Globalization.CultureInfo.CurrentCulture;
+        for (var month = 1; month <= 12; month++)
+        {
+            var first = -1;
+            var last = -1;
+            for (var index = 0; index < year.Weeks.Count; index++)
+            {
+                if (!year.Weeks[index].Days.Any(day => day.Date is DateOnly date && date.Month == month))
+                    continue;
+                if (first < 0)
+                    first = index;
+                last = index;
+            }
+
+            if (first < 0)
+                continue;
+
+            var name = culture.DateTimeFormat.GetMonthName(month);
+            var label = Text(name, 12, FontWeights.SemiBold, Brush(ColorUtil.Palette[month - 1]));
+            label.RenderTransformOrigin = new Point(0.5, 0.5);
+            label.RenderTransform = new RotateTransform { Angle = -90 };
+            label.Measure(new Size(400, 40));
+            var top = tops[first] - (SplitMonth(year.Weeks[first]) is null ? 0 : MonthJoin);
+            var lastJoin = SplitMonth(year.Weeks[last]) is null ? 0 : MonthJoin;
+            var bottom = tops[last] + TileHeight + lastJoin;
+            Place(label, MonthWidth / 2 - label.DesiredSize.Width / 2, (top + bottom) / 2 - label.DesiredSize.Height / 2);
+        }
     }
 
     void DrawWeek(HistoryCalendarWeek week, double top)
     {
+        var hovers = new List<Rectangle>();
+        var earlierMonth = SplitMonth(week);
+        var join = earlierMonth is null ? 0 : MonthJoin;
         var weekHit = new Border
         {
-            Width = NameWidth - 8,
-            Height = TileHeight,
-            CornerRadius = new CornerRadius(8),
-            Background = WeekIdleBrush(),
+            Width = NameWidth - 4,
+            Height = TileHeight + join * 2,
+            Background = new SolidColorBrush(Color.FromArgb(1, 255, 255, 255)),
             Tag = new HistoryWeekClick(week.Start)
         };
-        weekHit.PointerEntered += (_, _) => weekHit.Background = WeekHoverBrush();
-        weekHit.PointerExited += (_, _) => weekHit.Background = WeekIdleBrush();
-        Place(weekHit, 0, top);
+        weekHit.PointerEntered += (_, _) =>
+        {
+            foreach (var hover in hovers)
+                hover.Opacity = 1;
+        };
+        weekHit.PointerExited += (_, _) =>
+        {
+            foreach (var hover in hovers)
+                hover.Opacity = 0;
+        };
+        Place(weekHit, MonthWidth, top - join);
 
         var number = Text(string.IsNullOrEmpty(week.LifeWeekLabel) ? "—" : week.LifeWeekLabel, 13, FontWeights.SemiBold, Ink());
-        number.Width = NameWidth - 16;
+        number.Width = NameWidth - 10;
         number.TextAlignment = TextAlignment.Right;
-        Place(number, 0, top + 10);
+        Place(number, MonthWidth, top - join + (TileHeight + join * 2 - 18) / 2);
 
         for (var index = 0; index < week.Days.Count; index++)
         {
@@ -154,8 +226,10 @@ public sealed partial class HistoryYearView : UserControl
             if (day.IsOutsideMonth || day.Date is null)
                 continue;
 
-            var x = NameWidth + index * PitchX;
+            var x = TilesX + index * PitchX;
             var y = top;
+            if (earlierMonth is int month)
+                y += day.Date.Value.Month == month ? -MonthJoin : MonthJoin;
             var tile = new Rectangle
             {
                 Width = TileWidth,
@@ -235,6 +309,7 @@ public sealed partial class HistoryYearView : UserControl
                 }, x, y);
             }
 
+            hovers.Add(hover);
             Place(hover, x, y);
         }
 
@@ -243,14 +318,47 @@ public sealed partial class HistoryYearView : UserControl
             Place(new Rectangle
             {
                 Width = 7 * PitchX - Gap + 6,
-                Height = TileHeight + 6,
+                Height = TileHeight + join * 2 + 6,
                 RadiusX = 8,
                 RadiusY = 8,
                 Stroke = Brush("#1F2937"),
                 StrokeThickness = 2,
                 IsHitTestVisible = false
-            }, NameWidth - 3, top - 3);
+            }, TilesX - 3, top - join - 3);
         }
+    }
+
+    static bool StartsCleanMonth(HistoryCalendarYear year, int index)
+    {
+        if (index <= 0)
+            return false;
+
+        var week = year.Weeks[index];
+        if (SplitMonth(week) is not null)
+            return false;
+
+        var month = week.Days.Select(day => day.Date).OfType<DateOnly>().Select(date => date.Month).FirstOrDefault();
+        if (month == 0)
+            return false;
+
+        return !year.Weeks[index - 1].Days.Any(day => day.Date is DateOnly date && date.Month == month);
+    }
+
+    static int? SplitMonth(HistoryCalendarWeek week)
+    {
+        DateOnly? first = null;
+        DateOnly? last = null;
+        foreach (var day in week.Days)
+        {
+            if (day.Date is not DateOnly date)
+                continue;
+            first ??= date;
+            last = date;
+        }
+
+        if (first is null || last is null || first.Value.Month == last.Value.Month)
+            return null;
+        return first.Value.Month;
     }
 
     void Surface_PointerPressed(object sender, PointerRoutedEventArgs e)
@@ -301,10 +409,6 @@ public sealed partial class HistoryYearView : UserControl
             return brush;
         return Brush("#1F2937");
     }
-
-    static SolidColorBrush WeekIdleBrush() => new(Color.FromArgb(22, 100, 116, 139));
-
-    static SolidColorBrush WeekHoverBrush() => new(Color.FromArgb(56, 100, 116, 139));
 
     SolidColorBrush Brush(string hex)
     {

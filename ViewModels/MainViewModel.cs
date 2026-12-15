@@ -183,6 +183,9 @@ public partial class MainViewModel : ObservableObject
     private string _historySummaryText = "Select a day to see its log.";
 
     [ObservableProperty]
+    private string _historyWeekGoalLabel = "0/50 hours";
+
+    [ObservableProperty]
     private bool _hasHistoryEvents;
 
     [ObservableProperty]
@@ -1285,7 +1288,7 @@ public partial class MainViewModel : ObservableObject
         {
             HistoryDateText = "History";
             HistorySummaryText = "Select a week to see its summary.";
-            HistoryGoalHoursNumber = TimeMath.FormatGoalNumber(_store.Settings.WeeklyGoalHours);
+            HistoryWeekGoalLabel = WeekGoalLabel(0, _store.Settings.WeeklyGoalHours);
             HistoryWeekGoalSeconds = (long)Math.Round(_store.Settings.WeeklyGoalHours * 3600d, MidpointRounding.AwayFromZero);
             HistoryWeekShares = [];
             HistoryStops.Clear();
@@ -1311,7 +1314,7 @@ public partial class MainViewModel : ObservableObject
             CultureInfo.CurrentCulture);
         HistoryDateText = summary.Title;
         HistorySummaryText = summary.WorkText;
-        HistoryGoalHoursNumber = TimeMath.FormatGoalNumber(_store.Settings.WeeklyGoalHours);
+        HistoryWeekGoalLabel = WeekGoalLabel(summary.WorkSeconds, _store.Settings.WeeklyGoalHours);
         HistoryWeekGoalSeconds = summary.GoalSeconds;
         HistoryWeekShares = summary.Shares;
         foreach (var project in summary.Projects)
@@ -1327,6 +1330,13 @@ public partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(HistoryWeekGoalSeconds));
         OnPropertyChanged(nameof(HistoryWeekShares));
     }
+
+    static string WeekGoalLabel(long workSeconds, double goalHours)
+        => string.Format(
+            CultureInfo.CurrentCulture,
+            "{0}/{1} hours",
+            TimeMath.FormatGoalNumber(workSeconds / 3600d),
+            TimeMath.FormatGoalNumber(goalHours));
 
     void SyncHistoryStops(IEnumerable<HistoryEvent>? events = null)
     {

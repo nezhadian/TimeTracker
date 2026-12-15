@@ -346,6 +346,7 @@
                   <RowDefinition Height="Auto"/>
                   <RowDefinition Height="Auto"/>
                   <RowDefinition Height="Auto"/>
+                  <RowDefinition Height="Auto"/>
                   <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
                 <TextBlock Text="{Binding HistoryDateText}" Style="{ThemeResource TitleTextBlockStyle}" TextWrapping="Wrap"/>
@@ -356,36 +357,33 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                   </Grid.ColumnDefinitions>
-                  <TextBlock Text="Weekly goal" VerticalAlignment="Center"/>
-                  <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding HistoryGoalHoursNumber}" FontWeight="SemiBold"/>
-                    <TextBlock Text=" hours" Style="{ThemeResource CaptionTextBlockStyle}" VerticalAlignment="Center"/>
-                  </StackPanel>
+                  <TextBlock Text="Hours worked" VerticalAlignment="Center"/>
+                  <TextBlock Grid.Column="1" Text="{Binding HistoryWeekGoalLabel}" FontWeight="SemiBold"
+                             VerticalAlignment="Center"/>
                 </Grid>
                 <controls:WeekGoalBar Grid.Row="3" Margin="0,10,0,0" Height="28"
                                       Shares="{Binding HistoryWeekShares}"
                                       GoalSeconds="{Binding HistoryWeekGoalSeconds}"/>
-                <ScrollViewer Grid.Row="4" Margin="0,18,0,0" VerticalScrollBarVisibility="Auto">
+                <ItemsControl Grid.Row="4" Margin="0,14,0,0" ItemsSource="{Binding HistoryProjects}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Grid Margin="0,0,12,8">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="Auto"/>
+                          <ColumnDefinition Width="*"/>
+                          <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Ellipse Width="10" Height="10" VerticalAlignment="Center"
+                                 Fill="{Binding Color, Converter={StaticResource HexBrush}}"/>
+                        <TextBlock Grid.Column="1" Text="{Binding Name}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="2" Text="{Binding DurationText}" Margin="16,0,0,0" VerticalAlignment="Center"/>
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <ScrollViewer Grid.Row="5" Margin="0,8,0,0" VerticalScrollBarVisibility="Auto">
                   <StackPanel>
-                    <ItemsControl ItemsSource="{Binding HistoryProjects}">
-                      <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                          <Grid Margin="0,0,12,12">
-                            <Grid.ColumnDefinitions>
-                              <ColumnDefinition Width="Auto"/>
-                              <ColumnDefinition Width="*"/>
-                              <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <Ellipse Width="10" Height="10" VerticalAlignment="Center"
-                                     Fill="{Binding Color, Converter={StaticResource HexBrush}}"/>
-                            <TextBlock Grid.Column="1" Text="{Binding Name}" Margin="8,0,0,0" VerticalAlignment="Center"/>
-                            <TextBlock Grid.Column="2" Text="{Binding DurationText}" Margin="16,0,0,0" VerticalAlignment="Center"/>
-                          </Grid>
-                        </DataTemplate>
-                      </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-
-                    <TextBlock Text="Pauses &amp; breaks" FontWeight="SemiBold" Margin="0,12,12,12"/>
+                    <TextBlock Text="Pauses &amp; breaks" FontWeight="SemiBold" Margin="0,8,12,12"/>
                     <ItemsControl ItemsSource="{Binding HistoryStops}"
                                   Visibility="{Binding HasHistoryStops, Converter={StaticResource BoolVis}}">
                       <ItemsControl.ItemTemplate>
