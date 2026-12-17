@@ -46,9 +46,12 @@
 
       <Grid>
         <Grid Visibility="{Binding ShowDashboard, Converter={StaticResource BoolVis}}">
-          <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+          <ScrollViewer x:Name="DashboardScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                         Visibility="{Binding HasDashboardCards, Converter={StaticResource BoolVis}}">
-            <ItemsControl ItemsSource="{Binding DashboardCards}" HorizontalAlignment="Center" Margin="24,28">
+            <Grid MinHeight="{Binding ElementName=DashboardScroll, Path=ViewportHeight}"
+                  HorizontalAlignment="Stretch">
+            <ItemsControl ItemsSource="{Binding DashboardCards}"
+                          HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24">
               <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate>
                   <StackPanel Orientation="Vertical" Spacing="12"/>
@@ -80,6 +83,7 @@
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
+            </Grid>
           </ScrollViewer>
           <TextBlock Text="Turn on a project to see it here."
                      Style="{ThemeResource BodyTextBlockStyle}"
@@ -353,16 +357,31 @@
                 <RowDefinition Height="Auto"/>
               </Grid.RowDefinitions>
               <TextBlock Text="Projects" Style="{ThemeResource TitleTextBlockStyle}" Margin="4,0,4,12"/>
-              <ListView Grid.Row="1" ItemsSource="{Binding ProjectEditor.Projects}"
+              <ListView x:Name="ProjectList" Grid.Row="1" ItemsSource="{Binding ProjectEditor.Projects}"
                         SelectedItem="{Binding SelectedProjectEdit, Mode=TwoWay}"
-                        SelectionMode="Single">
+                        SelectionMode="Single"
+                        CanDragItems="True" CanReorderItems="True" AllowDrop="True"
+                        DragItemsStarting="ProjectList_DragItemsStarting"
+                        DragItemsCompleted="ProjectList_DragItemsCompleted">
+                <ListView.ItemContainerStyle>
+                  <Style TargetType="ListViewItem">
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                  </Style>
+                </ListView.ItemContainerStyle>
                 <ListView.ItemTemplate>
                   <DataTemplate>
-                    <StackPanel Orientation="Horizontal" Spacing="8" Opacity="{Binding ListOpacity}">
+                    <Grid ColumnSpacing="8" Opacity="{Binding ListOpacity}">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                      </Grid.ColumnDefinitions>
                       <Ellipse Width="10" Height="10" VerticalAlignment="Center"
                                Fill="{Binding Color, Converter={StaticResource HexBrush}}"/>
-                      <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextWrapping="Wrap"/>
-                    </StackPanel>
+                      <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                      <TextBlock Grid.Column="2" Text="{Binding PriorityText}" VerticalAlignment="Center"
+                                 FontWeight="SemiBold" MinWidth="24" TextAlignment="Right"/>
+                    </Grid>
                   </DataTemplate>
                 </ListView.ItemTemplate>
               </ListView>
@@ -426,7 +445,7 @@
                   <TextBox Width="160" HorizontalAlignment="Left"
                            Text="{Binding SelectedProjectEdit.PriorityText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                            ToolTipService.ToolTip="Higher numbers appear first and larger"/>
-                  <TextBlock Text="A whole number, positive or negative. Higher priority is listed first and drawn larger. Finished goals drop off the dashboard for that day."
+                  <TextBlock Text="1 is suggested first and drawn largest, then 2, then 3. Drag the list to replace these numbers from the top of the list downward. Finished goals drop off the dashboard for that day."
                              Style="{ThemeResource CaptionTextBlockStyle}" TextWrapping="Wrap"/>
 
                   <TextBlock Text="Active days" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
@@ -436,6 +455,13 @@
                             SelectedValuePath="Kind"
                             DisplayMemberPath="Label"/>
                   <TextBlock Text="{Binding SelectedProjectEdit.ActiveDaysHint}"
+                             Style="{ThemeResource CaptionTextBlockStyle}" TextWrapping="Wrap"/>
+
+                  <TextBlock Text="Start hour" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+                  <TextBox Width="160" HorizontalAlignment="Left"
+                           Text="{Binding SelectedProjectEdit.StartHourText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                           ToolTipService.ToolTip="Hour from 0 to 24"/>
+                  <TextBlock Text="A whole number from 0 to 24. The project stays off the dashboard and the daily ring until this hour. 0 is midnight, and 24 keeps it hidden all day."
                              Style="{ThemeResource CaptionTextBlockStyle}" TextWrapping="Wrap"/>
                   <ItemsControl ItemsSource="{Binding SelectedProjectEdit.Weekdays}"
                                 Visibility="{Binding SelectedProjectEdit.ShowCustomDays, Converter={StaticResource BoolVis}}">

@@ -308,6 +308,8 @@ public sealed class TimeStore
                 project.SessionLengthMinutes = settings.SessionLengthMinutes > 0 ? settings.SessionLengthMinutes : 40;
             if (project.DailyGoalHours is <= 0)
                 project.DailyGoalHours = null;
+            if (project.StartHour is < 0 or > 24)
+                project.StartHour = 0;
             if (!Enum.IsDefined(project.ActiveDays))
                 project.ActiveDays = ProjectActiveDays.EveryDay;
             project.CustomWeekdays = (project.CustomWeekdays ?? [])

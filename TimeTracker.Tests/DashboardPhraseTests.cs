@@ -74,6 +74,7 @@ public class DashboardPhraseTests
             Assert.Empty(store.Settings.Projects[0].InitiationPhrases);
             Assert.Equal(0, store.Settings.Projects[0].Priority);
             Assert.Equal(ProjectActiveDays.EveryDay, store.Settings.Projects[0].ActiveDays);
+            Assert.Equal(0, store.Settings.Projects[0].StartHour);
             Assert.Empty(store.Settings.Projects[0].CustomWeekdays);
         }
         finally
@@ -155,7 +156,7 @@ public class DashboardPhraseTests
     }
 
     [Fact]
-    public void Pick_keeps_every_enabled_project_with_a_phrase_in_order()
+    public void Pick_keeps_the_first_three_enabled_projects_in_order()
     {
         var projects = new[]
         {
@@ -170,7 +171,7 @@ public class DashboardPhraseTests
         var first = DashboardPhrasePicker.Pick(projects, new Random(7));
         var second = DashboardPhrasePicker.Pick(projects, new Random(7));
 
-        Assert.Equal(["a", "b", "c", "d", "e"], first.Select(card => card.ProjectId).ToArray());
+        Assert.Equal(["a", "b", "c"], first.Select(card => card.ProjectId).ToArray());
         Assert.Equal(first, second);
         foreach (var card in first)
         {
@@ -243,7 +244,7 @@ public class DashboardPhraseTests
             new Dictionary<string, long> { ["done"] = 3600, ["low"] = 10 },
             new HashSet<string> { "skip" });
 
-        Assert.Equal(["high", "custom", "even", "low"], cards.Select(card => card.ProjectId).ToArray());
+        Assert.Equal(["low", "even", "custom"], cards.Select(card => card.ProjectId).ToArray());
         Assert.Equal(560, cards[0].Width);
         Assert.Equal(360, cards[^1].Width);
         Assert.True(cards[0].Width > cards[1].Width);
@@ -282,6 +283,64 @@ public class DashboardPhraseTests
 
             editor.Projects[0].PriorityText = "1.5";
             Assert.False(editor.TrySaveProjects());
+
+            editor.Projects[0].PriorityText = "-3";
+            editor.Projects[0].StartHourText = "8";
+            Assert.True(editor.TrySaveProjects());
+            Assert.Equal(8, store.Settings.Projects[0].StartHour);
+
+            editor.Projects[0].StartHourText = "25";
+            Assert.False(editor.TrySaveProjects());
+        }
+        finally
+        {
+            Delete(folder);
+        }
+    }
+
+    [Fact]
+    public void Pick_hides_a_project_until_its_start_hour()
+    {
+        var project = Project("a", "A", enabled: true, "Go");
+        project.StartHour = 8;
+        var date = new DateOnly(2026, 12, 18);
+
+        Assert.Empty(DashboardPhrasePicker.Pick([project], new Random(1), date, hour: 7));
+        Assert.Equal("a", Assert.Single(DashboardPhrasePicker.Pick([project], new Random(1), date, hour: 8)).ProjectId);
+
+        project.StartHour = 24;
+        Assert.Empty(DashboardPhrasePicker.Pick([project], new Random(1), date, hour: 23));
+    }
+
+    [Fact]
+    public void Drag_order_renumbers_priorities_from_the_top()
+    {
+        var folder = TempFolder();
+        try
+        {
+            var store = new TimeStore();
+            store.UseFolder(folder, TrackerSettings.CreateDefault(), rememberPath: false);
+            store.Settings.Projects.Add(new Project
+            {
+                Id = "b",
+                Name = "Second",
+                Color = "#3B82F6",
+                SessionLengthMinutes = 25,
+                Enabled = true,
+                Priority = 40
+            });
+            store.SaveSettings(store.Settings);
+
+            var editor = new SettingsViewModel(store, firstRun: false, activeProjectId: null);
+            editor.Projects[0].PriorityText = "9";
+            editor.Projects[1].PriorityText = "-4";
+            var moved = editor.Projects[0];
+            editor.Projects.RemoveAt(0);
+            editor.Projects.Add(moved);
+            editor.RenumberPrioritiesFromOrder();
+
+            Assert.Equal(["1", "2"], editor.Projects.Select(project => project.PriorityText).ToArray());
+            Assert.Equal("Second", editor.Projects[0].Name);
         }
         finally
         {

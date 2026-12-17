@@ -18,6 +18,7 @@ public sealed class Project
     public double? DailyGoalHours { get; set; }
     public bool Enabled { get; set; } = true;
     public int Priority { get; set; }
+    public int StartHour { get; set; }
     public ProjectActiveDays ActiveDays { get; set; } = ProjectActiveDays.EveryDay;
     public List<int> CustomWeekdays { get; set; } = [];
     public List<string> InitiationPhrases { get; set; } = [];

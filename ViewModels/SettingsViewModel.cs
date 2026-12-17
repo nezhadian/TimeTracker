@@ -37,6 +37,9 @@ public partial class ProjectEdit : ObservableObject
     private string _priorityText = "0";
 
     [ObservableProperty]
+    private string _startHourText = "0";
+
+    [ObservableProperty]
     private ProjectActiveDays _activeDays = ProjectActiveDays.EveryDay;
 
     public ObservableCollection<PhraseEdit> Phrases { get; } = [];
@@ -81,6 +84,7 @@ public partial class ProjectEdit : ObservableObject
             Color = project.Color,
             Enabled = project.Enabled,
             PriorityText = project.Priority.ToString(CultureInfo.CurrentCulture),
+            StartHourText = project.StartHour.ToString(CultureInfo.CurrentCulture),
             ActiveDays = Enum.IsDefined(project.ActiveDays) ? project.ActiveDays : ProjectActiveDays.EveryDay,
             SessionLengthText = (project.SessionLengthMinutes > 0 ? project.SessionLengthMinutes : 40)
                 .ToString(CultureInfo.CurrentCulture),
@@ -254,6 +258,15 @@ public partial class SettingsViewModel : ObservableObject
                 return false;
             }
 
+            var startHourText = row.StartHourText.Trim();
+            var startHourParsed = int.TryParse(startHourText, NumberStyles.Integer, CultureInfo.CurrentCulture, out var startHour)
+                || int.TryParse(startHourText, NumberStyles.Integer, CultureInfo.InvariantCulture, out startHour);
+            if (!startHourParsed || startHour is < 0 or > 24)
+            {
+                ErrorText = $"Start hour for {name} needs to be a whole number from 0 to 24.";
+                return false;
+            }
+
             double? goal = null;
             if (!string.IsNullOrWhiteSpace(row.GoalText))
             {
@@ -275,6 +288,7 @@ public partial class SettingsViewModel : ObservableObject
                 DailyGoalHours = goal,
                 Enabled = row.Enabled,
                 Priority = priority,
+                StartHour = startHour,
                 ActiveDays = Enum.IsDefined(row.ActiveDays) ? row.ActiveDays : ProjectActiveDays.EveryDay,
                 CustomWeekdays = row.Weekdays.Where(day => day.IsChecked).Select(day => (int)day.Day).Distinct().OrderBy(day => day).ToList(),
                 InitiationPhrases = row.Phrases
@@ -364,6 +378,12 @@ public partial class SettingsViewModel : ObservableObject
 
         ErrorText = "";
         Projects.Remove(row);
+    }
+
+    public void RenumberPrioritiesFromOrder()
+    {
+        for (var i = 0; i < Projects.Count; i++)
+            Projects[i].PriorityText = (i + 1).ToString(CultureInfo.CurrentCulture);
     }
 
     static bool TryParseHours(string text, out double hours)

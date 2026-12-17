@@ -83,6 +83,26 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    List<string>? _projectOrderBeforeDrag;
+
+    void ProjectList_DragItemsStarting(object sender, DragItemsStartingEventArgs args)
+    {
+        _ = sender;
+        _ = args;
+        _projectOrderBeforeDrag = _viewModel.ProjectEditor.Projects.Select(project => project.Id).ToList();
+    }
+
+    void ProjectList_DragItemsCompleted(ListViewBase sender, DragItemsCompletedEventArgs args)
+    {
+        _ = sender;
+        _ = args;
+        var order = _viewModel.ProjectEditor.Projects.Select(project => project.Id).ToList();
+        if (_projectOrderBeforeDrag is not null && order.SequenceEqual(_projectOrderBeforeDrag))
+            return;
+
+        _viewModel.ProjectEditor.RenumberPrioritiesFromOrder();
+    }
+
     void Swatch_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement source || _viewModel.SelectedProjectEdit is not ProjectEdit row)

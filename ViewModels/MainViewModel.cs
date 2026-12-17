@@ -226,6 +226,7 @@ public partial class MainViewModel : ObservableObject
 
     DateTimeOffset _forceWorkUntil;
     DateOnly _overviewDate;
+    int _overviewHour = -1;
     DateOnly _cachedYesterday;
     bool _yesterdayLoaded;
     readonly HashSet<string> _workedYesterday = [];
@@ -876,7 +877,7 @@ public partial class MainViewModel : ObservableObject
         }
 
         var today = TimeMath.LocalDate(now);
-        if (today != _overviewDate)
+        if (today != _overviewDate || now.Hour != _overviewHour)
             SyncOverviewProjects();
 
         UpdateRing(now, slices);
@@ -904,7 +905,8 @@ public partial class MainViewModel : ObservableObject
             today,
             worked,
             WorkedYesterday(today),
-            keep);
+            keep,
+            DateTimeOffset.Now.Hour);
         if (!reshuffle && SameDashboard(picked))
             return;
 
@@ -1763,12 +1765,13 @@ public partial class MainViewModel : ObservableObject
         var now = DateTimeOffset.Now;
         var today = TimeMath.LocalDate(now);
         _overviewDate = today;
+        _overviewHour = now.Hour;
         var yesterday = WorkedYesterday(today);
         var visible = OverviewProjects.ToDictionary(item => item.Id, item => item.IncludeInRing);
         OverviewProjects.Clear();
         foreach (var project in _store.Settings.Projects.Where(project => project.Enabled))
         {
-            if (!ProjectSchedule.IsScheduled(project, today, yesterday.Contains(project.Id)))
+            if (!ProjectSchedule.IsScheduled(project, today, yesterday.Contains(project.Id), now.Hour))
                 continue;
             OverviewProjects.Add(new OverviewProjectItem(project, visible.GetValueOrDefault(project.Id, true), ApplyOverviewProjectFilter));
         }
