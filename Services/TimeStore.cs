@@ -308,6 +308,13 @@ public sealed class TimeStore
                 project.SessionLengthMinutes = settings.SessionLengthMinutes > 0 ? settings.SessionLengthMinutes : 40;
             if (project.DailyGoalHours is <= 0)
                 project.DailyGoalHours = null;
+            if (!Enum.IsDefined(project.ActiveDays))
+                project.ActiveDays = ProjectActiveDays.EveryDay;
+            project.CustomWeekdays = (project.CustomWeekdays ?? [])
+                .Where(day => day is >= 0 and <= 6)
+                .Distinct()
+                .OrderBy(day => day)
+                .ToList();
             project.InitiationPhrases = (project.InitiationPhrases ?? [])
                 .Select(phrase => phrase?.Trim() ?? "")
                 .Where(phrase => phrase.Length > 0)

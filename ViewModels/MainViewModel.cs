@@ -225,6 +225,10 @@ public partial class MainViewModel : ObservableObject
     private bool _isForceWork;
 
     DateTimeOffset _forceWorkUntil;
+    DateOnly _overviewDate;
+    DateOnly _cachedYesterday;
+    bool _yesterdayLoaded;
+    readonly HashSet<string> _workedYesterday = [];
 
     public bool ShowFocus => !ShowHistory && !ShowLifeCalendar && !ShowProjects && !ShowDashboard;
 
@@ -477,14 +481,7 @@ public partial class MainViewModel : ObservableObject
             LoadLifeCalendar();
     }
 
-    public void RefreshDashboard()
-    {
-        var picked = DashboardPhrasePicker.Pick(_store.Settings.Projects, Random.Shared);
-        DashboardCards.Clear();
-        foreach (var card in picked)
-            DashboardCards.Add(card);
-        HasDashboardCards = DashboardCards.Count > 0;
-    }
+    public void RefreshDashboard() => SyncDashboard(TodaySlices(DateTimeOffset.Now), reshuffle: true);
 
     [RelayCommand]
     void StartForceWork(DashboardPhraseCard? card)
@@ -878,7 +875,80 @@ public partial class MainViewModel : ObservableObject
             BreakFieldsEnabled = false;
         }
 
+        var today = TimeMath.LocalDate(now);
+        if (today != _overviewDate)
+            SyncOverviewProjects();
+
         UpdateRing(now, slices);
+        if (ShowDashboard)
+            SyncDashboard(slices, reshuffle: false);
+    }
+
+    void SyncDashboard(IReadOnlyList<WorkSlice> slices, bool reshuffle)
+    {
+        var today = TimeMath.LocalDate(DateTimeOffset.Now);
+        var worked = new Dictionary<string, long>();
+        foreach (var slice in slices)
+        {
+            worked.TryGetValue(slice.ProjectId, out var seconds);
+            worked[slice.ProjectId] = seconds + slice.Seconds;
+        }
+
+        IReadOnlyDictionary<string, string>? keep = null;
+        if (!reshuffle)
+            keep = DashboardCards.ToDictionary(card => card.ProjectId, card => card.Phrase);
+
+        var picked = DashboardPhrasePicker.Pick(
+            _store.Settings.Projects,
+            Random.Shared,
+            today,
+            worked,
+            WorkedYesterday(today),
+            keep);
+        if (!reshuffle && SameDashboard(picked))
+            return;
+
+        DashboardCards.Clear();
+        foreach (var card in picked)
+            DashboardCards.Add(card);
+        HasDashboardCards = DashboardCards.Count > 0;
+    }
+
+    bool SameDashboard(IReadOnlyList<DashboardPhraseCard> next)
+    {
+        if (next.Count != DashboardCards.Count)
+            return false;
+
+        for (var i = 0; i < next.Count; i++)
+        {
+            var current = DashboardCards[i];
+            var card = next[i];
+            if (current.ProjectId != card.ProjectId
+                || current.Phrase != card.Phrase
+                || current.Width != card.Width
+                || current.PhraseFontSize != card.PhraseFontSize)
+                return false;
+        }
+
+        return true;
+    }
+
+    IReadOnlySet<string> WorkedYesterday(DateOnly today)
+    {
+        var yesterday = today.AddDays(-1);
+        if (_yesterdayLoaded && _cachedYesterday == yesterday)
+            return _workedYesterday;
+
+        _cachedYesterday = yesterday;
+        _yesterdayLoaded = true;
+        _workedYesterday.Clear();
+        foreach (var slice in _store.LoadDay(yesterday).Slices)
+        {
+            if (slice.Seconds > 0)
+                _workedYesterday.Add(slice.ProjectId);
+        }
+
+        return _workedYesterday;
     }
 
     void UpdateRing(DateTimeOffset now, IReadOnlyList<WorkSlice> slices)
@@ -887,10 +957,9 @@ public partial class MainViewModel : ObservableObject
         var settings = _store.Settings;
         ShowRingLabels = ShowDailyOverview;
         var enabled = settings.Projects.Where(project => project.Enabled).ToList();
+        var scheduledIds = OverviewProjects.Select(item => item.Id).ToHashSet();
         var includedIds = OverviewProjects.Where(item => item.IncludeInRing).Select(item => item.Id).ToHashSet();
-        var included = OverviewProjects.Count == 0
-            ? enabled
-            : enabled.Where(project => includedIds.Contains(project.Id)).ToList();
+        var included = enabled.Where(project => includedIds.Contains(project.Id)).ToList();
         var chartIds = included.Select(project => project.Id).ToHashSet();
         var overviewSlices = slices.Where(slice => chartIds.Contains(slice.ProjectId)).ToList();
         RingSegments = ShowDailyOverview || SelectedProject is null
@@ -899,7 +968,7 @@ public partial class MainViewModel : ObservableObject
 
         var disabledIds = settings.Projects.Where(project => !project.Enabled).Select(project => project.Id).ToHashSet();
         var completed = ShowDailyOverview || SelectedProject is null
-            ? slices.Where(slice => !disabledIds.Contains(slice.ProjectId)).Sum(slice => slice.Seconds)
+            ? slices.Where(slice => scheduledIds.Contains(slice.ProjectId) && !disabledIds.Contains(slice.ProjectId)).Sum(slice => slice.Seconds)
             : slices.Where(slice => slice.ProjectId == SelectedProject.Id).Sum(slice => slice.Seconds);
         CompletedText = TimeMath.FormatCompleted(completed);
         OnPropertyChanged(nameof(RingSegments));
@@ -1650,7 +1719,10 @@ public partial class MainViewModel : ObservableObject
                 _historyLogs[date] = ReadLog(date, DateTimeOffset.Now);
             BumpHistory();
             LoadTimeline();
-            if (date == TimeMath.LocalDate(DateTimeOffset.Now))
+            var today = TimeMath.LocalDate(DateTimeOffset.Now);
+            if (date == today.AddDays(-1))
+                _yesterdayLoaded = false;
+            if (date == today || ShowDashboard)
                 Refresh();
         }
         finally
@@ -1688,10 +1760,18 @@ public partial class MainViewModel : ObservableObject
 
     void SyncOverviewProjects()
     {
+        var now = DateTimeOffset.Now;
+        var today = TimeMath.LocalDate(now);
+        _overviewDate = today;
+        var yesterday = WorkedYesterday(today);
         var visible = OverviewProjects.ToDictionary(item => item.Id, item => item.IncludeInRing);
         OverviewProjects.Clear();
         foreach (var project in _store.Settings.Projects.Where(project => project.Enabled))
+        {
+            if (!ProjectSchedule.IsScheduled(project, today, yesterday.Contains(project.Id)))
+                continue;
             OverviewProjects.Add(new OverviewProjectItem(project, visible.GetValueOrDefault(project.Id, true), ApplyOverviewProjectFilter));
+        }
     }
 
     void ApplyOverviewProjectFilter()

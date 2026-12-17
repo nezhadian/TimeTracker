@@ -72,6 +72,9 @@ public class DashboardPhraseTests
             store.UseFolder(folder, TrackerSettings.CreateDefault(), rememberPath: false);
 
             Assert.Empty(store.Settings.Projects[0].InitiationPhrases);
+            Assert.Equal(0, store.Settings.Projects[0].Priority);
+            Assert.Equal(ProjectActiveDays.EveryDay, store.Settings.Projects[0].ActiveDays);
+            Assert.Empty(store.Settings.Projects[0].CustomWeekdays);
         }
         finally
         {
@@ -198,6 +201,92 @@ public class DashboardPhraseTests
         var card = Assert.Single(cards);
         Assert.Equal("a", card.ProjectId);
         Assert.Equal(DashboardPhrasePicker.FallbackPhrase, card.Phrase);
+    }
+
+    [Fact]
+    public void Pick_hides_finished_and_off_schedule_projects_and_ranks_the_rest()
+    {
+        var wednesday = new DateOnly(2026, 12, 16);
+        var projects = new[]
+        {
+            Project("low", "Low", enabled: true, "L"),
+            Project("done", "Done", enabled: true, "D"),
+            Project("high", "High", enabled: true, "H"),
+            Project("odd", "Odd", enabled: true, "O"),
+            Project("even", "Even", enabled: true, "E"),
+            Project("skip", "Skip", enabled: true, "S"),
+            Project("custom", "Custom", enabled: true, "C"),
+            Project("other", "Other", enabled: true, "X")
+        };
+        projects[0].Priority = 1;
+        projects[0].DailyGoalHours = 1;
+        projects[1].Priority = 9;
+        projects[1].DailyGoalHours = 1;
+        projects[2].Priority = 5;
+        projects[3].Priority = 8;
+        projects[3].ActiveDays = ProjectActiveDays.OddDays;
+        projects[4].Priority = 3;
+        projects[4].ActiveDays = ProjectActiveDays.EvenDays;
+        projects[5].Priority = 7;
+        projects[5].ActiveDays = ProjectActiveDays.EveryOtherDay;
+        projects[6].Priority = 4;
+        projects[6].ActiveDays = ProjectActiveDays.Custom;
+        projects[6].CustomWeekdays = [(int)DayOfWeek.Wednesday];
+        projects[7].Priority = 2;
+        projects[7].ActiveDays = ProjectActiveDays.Custom;
+        projects[7].CustomWeekdays = [(int)DayOfWeek.Monday];
+
+        var cards = DashboardPhrasePicker.Pick(
+            projects,
+            new Random(1),
+            wednesday,
+            new Dictionary<string, long> { ["done"] = 3600, ["low"] = 10 },
+            new HashSet<string> { "skip" });
+
+        Assert.Equal(["high", "custom", "even", "low"], cards.Select(card => card.ProjectId).ToArray());
+        Assert.Equal(560, cards[0].Width);
+        Assert.Equal(360, cards[^1].Width);
+        Assert.True(cards[0].Width > cards[1].Width);
+        Assert.True(cards[0].PhraseFontSize > cards[^1].PhraseFontSize);
+    }
+
+    [Fact]
+    public void Pick_keeps_the_current_phrase_until_a_reshuffle()
+    {
+        var project = Project("a", "A", enabled: true, "First", "Second");
+        var kept = DashboardPhrasePicker.Pick(
+            [project],
+            new SequenceRandom(0),
+            keepPhrases: new Dictionary<string, string> { ["a"] = "Second" });
+
+        Assert.Equal("Second", Assert.Single(kept).Phrase);
+    }
+
+    [Fact]
+    public void Saving_projects_keeps_priority_and_the_chosen_weekdays()
+    {
+        var folder = TempFolder();
+        try
+        {
+            var store = new TimeStore();
+            store.UseFolder(folder, TrackerSettings.CreateDefault(), rememberPath: false);
+            var editor = new SettingsViewModel(store, firstRun: false, activeProjectId: null);
+            editor.Projects[0].PriorityText = "-3";
+            editor.Projects[0].ActiveDays = ProjectActiveDays.Custom;
+            editor.Projects[0].Weekdays.Single(day => day.Day == DayOfWeek.Friday).IsChecked = true;
+
+            Assert.True(editor.TrySaveProjects());
+            Assert.Equal(-3, store.Settings.Projects[0].Priority);
+            Assert.Equal(ProjectActiveDays.Custom, store.Settings.Projects[0].ActiveDays);
+            Assert.Equal([(int)DayOfWeek.Friday], store.Settings.Projects[0].CustomWeekdays);
+
+            editor.Projects[0].PriorityText = "1.5";
+            Assert.False(editor.TrySaveProjects());
+        }
+        finally
+        {
+            Delete(folder);
+        }
     }
 
     static Project Project(string id, string name, bool enabled, params string[] phrases) => new()

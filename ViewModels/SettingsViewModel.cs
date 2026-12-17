@@ -33,11 +33,44 @@ public partial class ProjectEdit : ObservableObject
     [ObservableProperty]
     private bool _enabled = true;
 
+    [ObservableProperty]
+    private string _priorityText = "0";
+
+    [ObservableProperty]
+    private ProjectActiveDays _activeDays = ProjectActiveDays.EveryDay;
+
     public ObservableCollection<PhraseEdit> Phrases { get; } = [];
+
+    public ObservableCollection<WeekdayChoice> Weekdays { get; } = [];
+
+    public bool ShowCustomDays => ActiveDays == ProjectActiveDays.Custom;
+
+    public string ActiveDaysHint => ActiveDays switch
+    {
+        ProjectActiveDays.EveryOtherDay => "Hidden the day after any work on this project, whether or not the goal was met.",
+        ProjectActiveDays.OddDays => "Shown on odd calendar days, such as the 1st, 3rd, and 5th.",
+        ProjectActiveDays.EvenDays => "Shown on even calendar days, such as the 2nd, 4th, and 6th.",
+        ProjectActiveDays.Custom => "Shown only on the weekdays you check.",
+        _ => "Shown every day."
+    };
+
+    public IReadOnlyList<ActiveDayChoice> ActiveDayOptions => ProjectSchedule.Options;
 
     public double ListOpacity => Enabled ? 1 : 0.45;
 
+    public ProjectEdit()
+    {
+        foreach (var (day, label) in ProjectSchedule.Week)
+            Weekdays.Add(new WeekdayChoice(day, label));
+    }
+
     partial void OnEnabledChanged(bool value) => OnPropertyChanged(nameof(ListOpacity));
+
+    partial void OnActiveDaysChanged(ProjectActiveDays value)
+    {
+        OnPropertyChanged(nameof(ShowCustomDays));
+        OnPropertyChanged(nameof(ActiveDaysHint));
+    }
 
     public static ProjectEdit From(Project project)
     {
@@ -47,10 +80,15 @@ public partial class ProjectEdit : ObservableObject
             Name = project.Name,
             Color = project.Color,
             Enabled = project.Enabled,
+            PriorityText = project.Priority.ToString(CultureInfo.CurrentCulture),
+            ActiveDays = Enum.IsDefined(project.ActiveDays) ? project.ActiveDays : ProjectActiveDays.EveryDay,
             SessionLengthText = (project.SessionLengthMinutes > 0 ? project.SessionLengthMinutes : 40)
                 .ToString(CultureInfo.CurrentCulture),
             GoalText = project.DailyGoalHours?.ToString("0.##", CultureInfo.CurrentCulture) ?? ""
         };
+        var selected = project.CustomWeekdays ?? [];
+        foreach (var day in edit.Weekdays)
+            day.IsChecked = selected.Contains((int)day.Day);
         foreach (var phrase in project.InitiationPhrases ?? [])
         {
             var trimmed = phrase?.Trim() ?? "";
@@ -208,6 +246,14 @@ public partial class SettingsViewModel : ObservableObject
                 return false;
             }
 
+            var priorityText = row.PriorityText.Trim();
+            if (!int.TryParse(priorityText, NumberStyles.Integer, CultureInfo.CurrentCulture, out var priority)
+                && !int.TryParse(priorityText, NumberStyles.Integer, CultureInfo.InvariantCulture, out priority))
+            {
+                ErrorText = $"Priority for {name} needs to be a whole number.";
+                return false;
+            }
+
             double? goal = null;
             if (!string.IsNullOrWhiteSpace(row.GoalText))
             {
@@ -228,6 +274,9 @@ public partial class SettingsViewModel : ObservableObject
                 SessionLengthMinutes = sessionLength,
                 DailyGoalHours = goal,
                 Enabled = row.Enabled,
+                Priority = priority,
+                ActiveDays = Enum.IsDefined(row.ActiveDays) ? row.ActiveDays : ProjectActiveDays.EveryDay,
+                CustomWeekdays = row.Weekdays.Where(day => day.IsChecked).Select(day => (int)day.Day).Distinct().OrderBy(day => day).ToList(),
                 InitiationPhrases = row.Phrases
                     .Select(phrase => phrase.Text.Trim())
                     .Where(phrase => phrase.Length > 0)
