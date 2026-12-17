@@ -8,6 +8,12 @@ using TimeTracker.Services;
 
 namespace TimeTracker.ViewModels;
 
+public partial class PhraseEdit : ObservableObject
+{
+    [ObservableProperty]
+    private string _text = "";
+}
+
 public partial class ProjectEdit : ObservableObject
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("D");
@@ -27,16 +33,33 @@ public partial class ProjectEdit : ObservableObject
     [ObservableProperty]
     private bool _enabled = true;
 
-    public static ProjectEdit From(Project project) => new()
+    public ObservableCollection<PhraseEdit> Phrases { get; } = [];
+
+    public double ListOpacity => Enabled ? 1 : 0.45;
+
+    partial void OnEnabledChanged(bool value) => OnPropertyChanged(nameof(ListOpacity));
+
+    public static ProjectEdit From(Project project)
     {
-        Id = project.Id,
-        Name = project.Name,
-        Color = project.Color,
-        Enabled = project.Enabled,
-        SessionLengthText = (project.SessionLengthMinutes > 0 ? project.SessionLengthMinutes : 40)
-            .ToString(CultureInfo.CurrentCulture),
-        GoalText = project.DailyGoalHours?.ToString("0.##", CultureInfo.CurrentCulture) ?? ""
-    };
+        var edit = new ProjectEdit
+        {
+            Id = project.Id,
+            Name = project.Name,
+            Color = project.Color,
+            Enabled = project.Enabled,
+            SessionLengthText = (project.SessionLengthMinutes > 0 ? project.SessionLengthMinutes : 40)
+                .ToString(CultureInfo.CurrentCulture),
+            GoalText = project.DailyGoalHours?.ToString("0.##", CultureInfo.CurrentCulture) ?? ""
+        };
+        foreach (var phrase in project.InitiationPhrases ?? [])
+        {
+            var trimmed = phrase?.Trim() ?? "";
+            if (trimmed.Length > 0)
+                edit.Phrases.Add(new PhraseEdit { Text = trimmed });
+        }
+
+        return edit;
+    }
 }
 
 public partial class SettingsViewModel : ObservableObject
@@ -62,7 +85,7 @@ public partial class SettingsViewModel : ObservableObject
     }
 
     public bool FirstRun { get; }
-    public string? ActiveProjectId { get; }
+    public string? ActiveProjectId { get; set; }
     public ObservableCollection<ProjectEdit> Projects { get; } = [];
 
     [ObservableProperty]
@@ -109,10 +132,13 @@ public partial class SettingsViewModel : ObservableObject
             return false;
         }
 
-        if (!TryBuildProjects(out var savedProjects))
-            return false;
-
-        return Save(_store.Settings.SessionLengthMinutes, threshold, dailyGoal, weeklyGoal, DataFolder.Trim(), savedProjects);
+        return Save(
+            _store.Settings.SessionLengthMinutes,
+            threshold,
+            dailyGoal,
+            weeklyGoal,
+            DataFolder.Trim(),
+            _store.Settings.Projects);
     }
 
     public bool TrySaveProjects()
@@ -122,13 +148,32 @@ public partial class SettingsViewModel : ObservableObject
             return false;
 
         var current = _store.Settings;
-        return Save(
+        if (!Save(
             current.SessionLengthMinutes,
             current.ReasonThresholdMinutes,
             current.DailyGoalHours,
             current.WeeklyGoalHours,
             _store.DataFolder ?? DataFolder,
-            savedProjects);
+            savedProjects))
+            return false;
+
+        for (var i = 0; i < Projects.Count && i < savedProjects.Count; i++)
+            ApplySavedFields(Projects[i], savedProjects[i]);
+        return true;
+    }
+
+    static void ApplySavedFields(ProjectEdit row, Project project)
+    {
+        row.Name = project.Name;
+        row.Color = project.Color;
+        for (var i = row.Phrases.Count - 1; i >= 0; i--)
+        {
+            var trimmed = row.Phrases[i].Text.Trim();
+            if (trimmed.Length == 0)
+                row.Phrases.RemoveAt(i);
+            else
+                row.Phrases[i].Text = trimmed;
+        }
     }
 
     bool TryBuildProjects(out List<Project> savedProjects)
@@ -182,7 +227,11 @@ public partial class SettingsViewModel : ObservableObject
                 Color = color,
                 SessionLengthMinutes = sessionLength,
                 DailyGoalHours = goal,
-                Enabled = row.Enabled
+                Enabled = row.Enabled,
+                InitiationPhrases = row.Phrases
+                    .Select(phrase => phrase.Text.Trim())
+                    .Where(phrase => phrase.Length > 0)
+                    .ToList()
             });
         }
 

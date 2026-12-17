@@ -29,7 +29,14 @@ public partial class MainViewModel : ObservableObject
         _clock = clock;
         _alarm = alarm;
         BreakMinutesText = "5";
+        ProjectEditor = new SettingsViewModel(store, firstRun: false, activeProjectId: null);
+        SelectedProjectEdit = ProjectEditor.Projects.FirstOrDefault();
+        RefreshDashboard();
     }
+
+    public SettingsViewModel ProjectEditor { get; }
+
+    public ObservableCollection<DashboardPhraseCard> DashboardCards { get; } = [];
 
     public XamlRoot? DialogXamlRoot { get; set; }
 
@@ -153,6 +160,18 @@ public partial class MainViewModel : ObservableObject
     private bool _showLifeCalendar;
 
     [ObservableProperty]
+    private bool _showProjects;
+
+    [ObservableProperty]
+    private bool _showDashboard = true;
+
+    [ObservableProperty]
+    private bool _hasDashboardCards;
+
+    [ObservableProperty]
+    private ProjectEdit? _selectedProjectEdit;
+
+    [ObservableProperty]
     private string _lifeCalendarSummaryText = "";
 
     [ObservableProperty]
@@ -194,7 +213,9 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private bool _hasHistoryStops;
 
-    public bool ShowFocus => !ShowHistory && !ShowLifeCalendar;
+    public bool ShowFocus => !ShowHistory && !ShowLifeCalendar && !ShowProjects && !ShowDashboard;
+
+    public bool HasSelectedProjectEdit => SelectedProjectEdit is not null;
 
     public bool HasBirthDate => _store.Settings.DateOfBirth is not null;
 
@@ -334,29 +355,110 @@ public partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
-    async Task OpenSettings() => await OpenSettingsWindowAsync(projectsOnly: false);
-
-    [RelayCommand]
-    async Task OpenProjects() => await OpenSettingsWindowAsync(projectsOnly: true);
-
-    async Task OpenSettingsWindowAsync(bool projectsOnly)
+    async Task OpenSettings()
     {
         var activeId = _clock.State.Session?.ProjectId;
-        var window = new SettingsWindow(_store, firstRun: false, activeId, projectsOnly);
+        var window = new SettingsWindow(_store, firstRun: false, activeId);
         if (await window.ShowModalAsync())
+            ApplySavedSettings();
+    }
+
+    [RelayCommand]
+    void AddProject()
+    {
+        ProjectEditor.AddProjectCommand.Execute(null);
+        SelectedProjectEdit = ProjectEditor.Projects.LastOrDefault();
+    }
+
+    [RelayCommand]
+    void RemoveSelectedProject()
+    {
+        var row = SelectedProjectEdit;
+        if (row is null)
+            return;
+
+        var index = ProjectEditor.Projects.IndexOf(row);
+        ProjectEditor.ActiveProjectId = _clock.State.Session?.ProjectId;
+        ProjectEditor.RemoveProjectCommand.Execute(row);
+        if (ProjectEditor.Projects.Contains(row))
+            return;
+
+        var next = index >= ProjectEditor.Projects.Count ? ProjectEditor.Projects.Count - 1 : index;
+        SelectedProjectEdit = next >= 0 ? ProjectEditor.Projects[next] : null;
+    }
+
+    [RelayCommand]
+    void AddPhrase() => SelectedProjectEdit?.Phrases.Add(new PhraseEdit());
+
+    [RelayCommand]
+    void RemovePhrase(PhraseEdit? phrase)
+    {
+        if (phrase is null || SelectedProjectEdit is null)
+            return;
+        SelectedProjectEdit.Phrases.Remove(phrase);
+    }
+
+    [RelayCommand]
+    void SaveProjects() => SaveProjectDrafts();
+
+    public void SaveProjectDrafts()
+    {
+        ProjectEditor.ActiveProjectId = _clock.State.Session?.ProjectId;
+        if (!ProjectEditor.TrySaveProjects())
+            return;
+        ApplySavedSettings();
+    }
+
+    public void ShowPage(string? tag)
+    {
+        var dashboard = tag == "dashboard";
+        var history = tag == "history";
+        var life = tag == "life";
+        var projects = tag == "projects";
+
+        if (dashboard)
+            ShowDashboard = true;
+        if (history)
+            ShowHistory = true;
+        if (life)
+            ShowLifeCalendar = true;
+        if (projects)
+            ShowProjects = true;
+
+        if (!history)
+            ShowHistory = false;
+        if (!life)
+            ShowLifeCalendar = false;
+        if (!projects)
+            ShowProjects = false;
+        if (!dashboard)
+            ShowDashboard = false;
+    }
+
+    void ApplySavedSettings()
+    {
+        _clock.Restore(DateTimeOffset.Now);
+        ReloadProjects();
+        ReloadBreakReasons();
+        Refresh();
+        if (ShowDashboard)
+            RefreshDashboard();
+        if (ShowHistory)
         {
-            _clock.Restore(DateTimeOffset.Now);
-            ReloadProjects();
-            ReloadBreakReasons();
-            Refresh();
-            if (ShowHistory)
-            {
-                _historyLogsLoaded = false;
-                StartLoadHistory();
-            }
-            if (ShowLifeCalendar)
-                LoadLifeCalendar();
+            _historyLogsLoaded = false;
+            StartLoadHistory();
         }
+        if (ShowLifeCalendar)
+            LoadLifeCalendar();
+    }
+
+    public void RefreshDashboard()
+    {
+        var picked = DashboardPhrasePicker.Pick(_store.Settings.Projects, Random.Shared);
+        DashboardCards.Clear();
+        foreach (var card in picked)
+            DashboardCards.Add(card);
+        HasDashboardCards = DashboardCards.Count > 0;
     }
 
     [RelayCommand]
@@ -461,6 +563,17 @@ public partial class MainViewModel : ObservableObject
         LoadLifeCalendar();
         _ = AskBirthDateIfMissingAsync();
     }
+
+    partial void OnShowProjectsChanged(bool value) => OnPropertyChanged(nameof(ShowFocus));
+
+    partial void OnShowDashboardChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ShowFocus));
+        if (value)
+            RefreshDashboard();
+    }
+
+    partial void OnSelectedProjectEditChanged(ProjectEdit? value) => OnPropertyChanged(nameof(HasSelectedProjectEdit));
 
     partial void OnSelectedHistoryDayChanged(HistoryDayItem? value)
     {

@@ -308,6 +308,10 @@ public sealed class TimeStore
                 project.SessionLengthMinutes = settings.SessionLengthMinutes > 0 ? settings.SessionLengthMinutes : 40;
             if (project.DailyGoalHours is <= 0)
                 project.DailyGoalHours = null;
+            project.InitiationPhrases = (project.InitiationPhrases ?? [])
+                .Select(phrase => phrase?.Trim() ?? "")
+                .Where(phrase => phrase.Length > 0)
+                .ToList();
         }
 
         if (settings.Projects.Count == 0 || settings.Projects.All(project => string.IsNullOrWhiteSpace(project.Name)))

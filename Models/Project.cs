@@ -8,4 +8,5 @@ public sealed class Project
     public int SessionLengthMinutes { get; set; }
     public double? DailyGoalHours { get; set; }
     public bool Enabled { get; set; } = true;
+    public List<string> InitiationPhrases { get; set; } = [];
 }

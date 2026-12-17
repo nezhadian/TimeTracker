@@ -12,7 +12,7 @@
 
     <ScrollViewer VerticalScrollBarVisibility="Auto">
       <StackPanel Spacing="8">
-        <StackPanel x:Name="GeneralSettings" Spacing="8">
+        <StackPanel Spacing="8">
           <TextBlock Text="Time accuracy (minutes)" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
           <TextBox Text="{Binding TimeAccuracyText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
           <TextBlock Text="The smallest gap treated as intentional. Resume and session end ask why you stopped only when the stop is longer than this. Changing project brings elapsed time over without asking when focused time is not longer than this. Use 0 to ask after every stop and every project change."
@@ -37,53 +37,6 @@
             <TextBox Text="{Binding DataFolder, Mode=TwoWay}" IsReadOnly="True"/>
             <Button Grid.Column="1" Content="Browse" Click="Browse_Click"/>
           </Grid>
-        </StackPanel>
-
-        <StackPanel x:Name="ProjectSettings" Spacing="8" Margin="0,18,0,0">
-          <TextBlock Text="Projects" Style="{ThemeResource SubtitleTextBlockStyle}"/>
-          <TextBlock Text="Focus minutes is the session length for that project. Leave a project's goal empty to count it only against the daily goal. Turn a project off to hide it from the timer and the daily overview. Its history stays. At least one project stays on."
-                     Style="{ThemeResource CaptionTextBlockStyle}" TextWrapping="Wrap"/>
-
-          <ItemsControl ItemsSource="{Binding Projects}">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate>
-                <Grid Margin="0,0,0,8" ColumnSpacing="8">
-                  <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="80"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="72"/>
-                    <ColumnDefinition Width="80"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/>
-                  </Grid.ColumnDefinitions>
-                  <Button Click="Swatch_Click" ToolTipService.ToolTip="Choose a color" MinWidth="32">
-                    <Ellipse Width="18" Height="18" Fill="{Binding Color, Converter={StaticResource HexBrush}}"/>
-                  </Button>
-                  <TextBox Grid.Column="1"
-                           Text="{Binding Color, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" ToolTipService.ToolTip="Hex color"/>
-                  <TextBox Grid.Column="2"
-                           Text="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" ToolTipService.ToolTip="Project name"/>
-                  <TextBox Grid.Column="3"
-                           Text="{Binding SessionLengthText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                           PlaceholderText="min"
-                           ToolTipService.ToolTip="Focus session length in minutes"/>
-                  <TextBox Grid.Column="4"
-                           Text="{Binding GoalText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                           PlaceholderText="goal h"
-                           ToolTipService.ToolTip="Daily goal in hours, or empty"/>
-                  <CheckBox Grid.Column="5" Content="On" MinWidth="0" VerticalAlignment="Center"
-                            IsChecked="{Binding Enabled, Mode=TwoWay}"
-                            ToolTipService.ToolTip="Show this project in the timer and daily overview"/>
-                  <Button Grid.Column="6" Content="Remove" VerticalAlignment="Center"
-                          Command="{Binding DataContext.RemoveProjectCommand, ElementName=Root}"
-                          CommandParameter="{Binding}"/>
-                </Grid>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-          <Button Content="Add project" HorizontalAlignment="Left"
-                  Command="{Binding AddProjectCommand}"/>
         </StackPanel>
       </StackPanel>
     </ScrollViewer>

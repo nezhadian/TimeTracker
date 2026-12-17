@@ -1,5 +1,8 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Shapes;
 using TimeTracker.Controls;
 using TimeTracker.Services;
 using TimeTracker.ViewModels;
@@ -14,6 +17,7 @@ public sealed partial class MainWindow : Window
     int _historyScrollAttempts;
     int _historyScrollStable;
     bool _scrollHistory;
+    Flyout? _swatchFlyout;
 
     public MainWindow(MainViewModel viewModel)
     {
@@ -27,19 +31,26 @@ public sealed partial class MainWindow : Window
         _timer.Tick += (_, _) => _viewModel.Tick();
 
         var started = false;
-        Activated += (_, _) =>
+        Activated += (_, args) =>
         {
             if (_viewModel.DialogXamlRoot is null)
                 _viewModel.DialogXamlRoot = Root.XamlRoot;
-            if (started)
+            if (!started)
+            {
+                started = true;
+                _viewModel.Start();
+                _timer.Start();
                 return;
-            started = true;
-            _viewModel.Start();
-            _timer.Start();
+            }
+
+            if (args.WindowActivationState != WindowActivationState.Deactivated && _viewModel.ShowDashboard)
+                _viewModel.RefreshDashboard();
         };
 
         Closed += (_, _) =>
         {
+            if (_viewModel.ShowProjects)
+                _viewModel.SaveProjectDrafts();
             _timer.Stop();
             _viewModel.Flush();
         };
@@ -48,14 +59,62 @@ public sealed partial class MainWindow : Window
     void Nav_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
         var tag = (args.SelectedItem as NavigationViewItem)?.Tag as string;
-        var showHistory = tag == "history";
-        if (showHistory)
+        if (_viewModel.ShowProjects && tag != "projects")
+            _viewModel.SaveProjectDrafts();
+
+        if (tag == "history")
             BeginHistoryScroll();
         else
             StopHistoryScroll();
 
-        _viewModel.ShowHistory = showHistory;
-        _viewModel.ShowLifeCalendar = tag == "life";
+        _viewModel.ShowPage(tag);
+    }
+
+    void Projects_Click(object sender, RoutedEventArgs e)
+    {
+        foreach (var item in Nav.MenuItems)
+        {
+            if (item is NavigationViewItem navItem && navItem.Tag as string == "projects")
+            {
+                Nav.SelectedItem = navItem;
+                return;
+            }
+        }
+    }
+
+    void Swatch_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement source || _viewModel.SelectedProjectEdit is not ProjectEdit row)
+            return;
+
+        var wrap = new ItemsWrapGrid { Orientation = Orientation.Horizontal, MaximumRowsOrColumns = 4, Width = 188 };
+        foreach (var hex in ColorUtil.Palette)
+        {
+            var color = hex;
+            var button = new Button
+            {
+                Width = 26,
+                Height = 26,
+                Margin = new Thickness(3),
+                Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+                BorderThickness = new Thickness(0),
+                Content = new Ellipse
+                {
+                    Width = 16,
+                    Height = 16,
+                    Fill = ColorUtil.ToBrush(color)
+                }
+            };
+            button.Click += (_, _) =>
+            {
+                row.Color = color;
+                _swatchFlyout?.Hide();
+            };
+            wrap.Children.Add(button);
+        }
+
+        _swatchFlyout = new Flyout { Content = wrap };
+        _swatchFlyout.ShowAt(source);
     }
 
     void HistoryYearGrid_Ready(object sender, EventArgs e)

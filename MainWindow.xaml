@@ -17,9 +17,19 @@
         AlwaysShowHeader="False"
         SelectionChanged="Nav_SelectionChanged">
       <NavigationView.MenuItems>
+        <NavigationViewItem Content="Dashboard" Tag="dashboard">
+          <NavigationViewItem.Icon>
+            <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE80F;"/>
+          </NavigationViewItem.Icon>
+        </NavigationViewItem>
         <NavigationViewItem Content="Focus timer" Tag="focus">
           <NavigationViewItem.Icon>
             <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE8D6;"/>
+          </NavigationViewItem.Icon>
+        </NavigationViewItem>
+        <NavigationViewItem Content="Projects" Tag="projects">
+          <NavigationViewItem.Icon>
+            <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE8FD;"/>
           </NavigationViewItem.Icon>
         </NavigationViewItem>
         <NavigationViewItem Content="History" Tag="history">
@@ -35,6 +45,43 @@
       </NavigationView.MenuItems>
 
       <Grid>
+        <Grid Visibility="{Binding ShowDashboard, Converter={StaticResource BoolVis}}">
+          <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                        Visibility="{Binding HasDashboardCards, Converter={StaticResource BoolVis}}">
+            <ItemsControl ItemsSource="{Binding DashboardCards}" HorizontalAlignment="Center" Margin="24,28">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <StackPanel Orientation="Vertical" Spacing="12"/>
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border Width="480" Padding="20"
+                          Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                          BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                          BorderThickness="1" CornerRadius="{ThemeResource ControlCornerRadius}">
+                    <StackPanel>
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Ellipse Width="12" Height="12" VerticalAlignment="Center"
+                                 Fill="{Binding Color, Converter={StaticResource HexBrush}}"/>
+                        <TextBlock Text="{Binding ProjectName}" FontWeight="SemiBold" VerticalAlignment="Center"
+                                   TextWrapping="Wrap"/>
+                      </StackPanel>
+                      <TextBlock Text="{Binding Phrase}" Margin="0,12,0,0" FontSize="22" FontWeight="SemiBold"
+                                 TextWrapping="Wrap"/>
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+          <TextBlock Text="Add initiation phrases on the Projects tab."
+                     Style="{ThemeResource BodyTextBlockStyle}"
+                     HorizontalAlignment="Center" VerticalAlignment="Center"
+                     TextWrapping="Wrap" TextAlignment="Center" Margin="24"
+                     Visibility="{Binding HasDashboardCards, Converter={StaticResource BoolVisInvert}}"/>
+        </Grid>
+
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                       Visibility="{Binding ShowFocus, Converter={StaticResource BoolVis}}">
           <Grid Margin="24">
@@ -122,9 +169,8 @@
                         </DataTemplate>
                       </ComboBox.ItemTemplate>
                     </ComboBox>
-                    <Button Grid.Column="1" Margin="8,0,0,0"
-                            Command="{Binding OpenProjectsCommand}" ToolTipService.ToolTip="Projects"
-                            AutomationProperties.Name="Projects">
+                    <Button Grid.Column="1" Margin="8,0,0,0" Click="Projects_Click"
+                            ToolTipService.ToolTip="Projects" AutomationProperties.Name="Projects">
                       <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE70F;" FontSize="14"/>
                     </Button>
                   </Grid>
@@ -282,6 +328,129 @@
                        Foreground="{ThemeResource SystemFillColorCriticalBrush}" Margin="8,10,0,0" TextWrapping="Wrap"/>
           </Grid>
         </ScrollViewer>
+
+        <Grid Margin="16,12,20,16" Visibility="{Binding ShowProjects, Converter={StaticResource BoolVis}}">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="280"/>
+            <ColumnDefinition Width="16"/>
+            <ColumnDefinition Width="*"/>
+          </Grid.ColumnDefinitions>
+
+          <Border Padding="16"
+                  Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                  BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                  BorderThickness="1" CornerRadius="{ThemeResource ControlCornerRadius}">
+            <Grid>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+              </Grid.RowDefinitions>
+              <TextBlock Text="Projects" Style="{ThemeResource TitleTextBlockStyle}" Margin="4,0,4,12"/>
+              <ListView Grid.Row="1" ItemsSource="{Binding ProjectEditor.Projects}"
+                        SelectedItem="{Binding SelectedProjectEdit, Mode=TwoWay}"
+                        SelectionMode="Single">
+                <ListView.ItemTemplate>
+                  <DataTemplate>
+                    <StackPanel Orientation="Horizontal" Spacing="8" Opacity="{Binding ListOpacity}">
+                      <Ellipse Width="10" Height="10" VerticalAlignment="Center"
+                               Fill="{Binding Color, Converter={StaticResource HexBrush}}"/>
+                      <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                    </StackPanel>
+                  </DataTemplate>
+                </ListView.ItemTemplate>
+              </ListView>
+              <Button Grid.Row="2" Content="Add project" HorizontalAlignment="Left" Margin="0,12,0,0"
+                      Command="{Binding AddProjectCommand}"/>
+            </Grid>
+          </Border>
+
+          <Border Grid.Column="2" Padding="24"
+                  Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                  BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                  BorderThickness="1" CornerRadius="{ThemeResource ControlCornerRadius}">
+            <Grid Visibility="{Binding HasSelectedProjectEdit, Converter={StaticResource BoolVis}}">
+              <Grid.RowDefinitions>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+              </Grid.RowDefinitions>
+              <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel Spacing="8" MaxWidth="640" HorizontalAlignment="Left">
+                  <TextBlock Text="Name" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+                  <TextBox Text="{Binding SelectedProjectEdit.Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+
+                  <TextBlock Text="Color" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+                  <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="Auto"/>
+                      <ColumnDefinition Width="160"/>
+                    </Grid.ColumnDefinitions>
+                    <Button Click="Swatch_Click" ToolTipService.ToolTip="Choose a color" MinWidth="36"
+                            AutomationProperties.Name="Choose a color">
+                      <Ellipse Width="18" Height="18"
+                               Fill="{Binding SelectedProjectEdit.Color, Converter={StaticResource HexBrush}}"/>
+                    </Button>
+                    <TextBox Grid.Column="1"
+                             Text="{Binding SelectedProjectEdit.Color, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                             ToolTipService.ToolTip="Hex color"/>
+                  </Grid>
+
+                  <TextBlock Text="Focus minutes" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+                  <TextBox Width="160" HorizontalAlignment="Left"
+                           Text="{Binding SelectedProjectEdit.SessionLengthText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                           ToolTipService.ToolTip="Focus session length in minutes"/>
+                  <TextBlock Text="Session length for this project, from 1 to 1440 minutes."
+                             Style="{ThemeResource CaptionTextBlockStyle}" TextWrapping="Wrap"/>
+
+                  <TextBlock Text="Daily goal (hours)" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+                  <TextBox Width="160" HorizontalAlignment="Left"
+                           Text="{Binding SelectedProjectEdit.GoalText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                           PlaceholderText="Empty for none"
+                           ToolTipService.ToolTip="Daily goal in hours, or empty"/>
+                  <TextBlock Text="Leave this empty to count the project only against the daily goal."
+                             Style="{ThemeResource CaptionTextBlockStyle}" TextWrapping="Wrap"/>
+
+                  <CheckBox Content="On" MinWidth="0"
+                            IsChecked="{Binding SelectedProjectEdit.Enabled, Mode=TwoWay}"
+                            ToolTipService.ToolTip="Show this project in the timer and daily overview"/>
+                  <TextBlock Text="Turn a project off to hide it from the timer and the daily overview. Its history stays. At least one project stays on."
+                             Style="{ThemeResource CaptionTextBlockStyle}" TextWrapping="Wrap"/>
+
+                  <TextBlock Text="Initiation phrases" Margin="0,12,0,0" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+                  <TextBlock Text="Short lines the dashboard can show for this project. Empty lines are dropped when you save."
+                             Style="{ThemeResource CaptionTextBlockStyle}" TextWrapping="Wrap"/>
+                  <ItemsControl ItemsSource="{Binding SelectedProjectEdit.Phrases}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <Grid Margin="0,0,0,8" ColumnSpacing="8">
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                          </Grid.ColumnDefinitions>
+                          <TextBox Text="{Binding Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                          <Button Grid.Column="1" Content="Remove" VerticalAlignment="Center"
+                                  Command="{Binding DataContext.RemovePhraseCommand, ElementName=Root}"
+                                  CommandParameter="{Binding}"/>
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <Button Content="Add phrase" HorizontalAlignment="Left" Command="{Binding AddPhraseCommand}"/>
+                </StackPanel>
+              </ScrollViewer>
+
+              <StackPanel Grid.Row="1" Margin="0,16,0,0" Spacing="8">
+                <TextBlock Text="{Binding ProjectEditor.ErrorText}"
+                           Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap"/>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                  <Button Content="Remove project" Command="{Binding RemoveSelectedProjectCommand}"/>
+                  <Button Content="Save" Style="{ThemeResource AccentButtonStyle}" MinWidth="96"
+                          Command="{Binding SaveProjectsCommand}"/>
+                </StackPanel>
+              </StackPanel>
+            </Grid>
+          </Border>
+        </Grid>
 
         <Grid Margin="16,12,20,16" Visibility="{Binding ShowHistory, Converter={StaticResource BoolVis}}">
           <Grid.ColumnDefinitions>

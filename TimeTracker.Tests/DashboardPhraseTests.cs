@@ -1,0 +1,234 @@
+using System.IO;
+using System.Text.Json;
+using TimeTracker.Models;
+using TimeTracker.Services;
+using TimeTracker.ViewModels;
+using Xunit;
+
+namespace TimeTracker.Tests;
+
+public class DashboardPhraseTests
+{
+    [Fact]
+    public void Loading_trims_phrases_and_drops_blanks()
+    {
+        var folder = TempFolder();
+        try
+        {
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, "settings.json"), """
+                {
+                  "projects": [
+                    {
+                      "id": "p1",
+                      "name": " Work ",
+                      "color": "2ee59d",
+                      "sessionLengthMinutes": 40,
+                      "enabled": true,
+                      "initiationPhrases": ["  Start ", "", "   ", null]
+                    },
+                    {
+                      "id": "p2",
+                      "name": "Home",
+                      "color": "#3B82F6",
+                      "sessionLengthMinutes": 25,
+                      "enabled": false
+                    }
+                  ]
+                }
+                """);
+
+            var store = new TimeStore();
+            store.UseFolder(folder, TrackerSettings.CreateDefault(), rememberPath: false);
+
+            Assert.Equal(["Start"], store.Settings.Projects[0].InitiationPhrases);
+            Assert.NotNull(store.Settings.Projects[1].InitiationPhrases);
+            Assert.Empty(store.Settings.Projects[1].InitiationPhrases);
+        }
+        finally
+        {
+            Delete(folder);
+        }
+    }
+
+    [Fact]
+    public void A_missing_phrase_list_loads_as_empty()
+    {
+        var folder = TempFolder();
+        try
+        {
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(
+                Path.Combine(folder, "settings.json"),
+                JsonSerializer.Serialize(new
+                {
+                    projects = new[]
+                    {
+                        new { id = "p1", name = "Work", color = "#2EE59D", sessionLengthMinutes = 40, enabled = true }
+                    }
+                }));
+
+            var store = new TimeStore();
+            store.UseFolder(folder, TrackerSettings.CreateDefault(), rememberPath: false);
+
+            Assert.Empty(store.Settings.Projects[0].InitiationPhrases);
+        }
+        finally
+        {
+            Delete(folder);
+        }
+    }
+
+    [Fact]
+    public void Saving_projects_keeps_trimmed_phrases_and_drops_empty_rows()
+    {
+        var folder = TempFolder();
+        try
+        {
+            var store = new TimeStore();
+            store.UseFolder(folder, TrackerSettings.CreateDefault(), rememberPath: false);
+            store.Settings.Projects[0].InitiationPhrases = ["one", "two"];
+            store.SaveSettings(store.Settings);
+
+            var editor = new SettingsViewModel(store, firstRun: false, activeProjectId: null);
+            editor.Projects[0].Phrases.Add(new PhraseEdit { Text = "  three " });
+            editor.Projects[0].Phrases.Add(new PhraseEdit { Text = "   " });
+
+            Assert.True(editor.TrySaveProjects());
+            Assert.Equal(["one", "two", "three"], store.Settings.Projects[0].InitiationPhrases);
+            Assert.Equal(["one", "two", "three"], editor.Projects[0].Phrases.Select(phrase => phrase.Text).ToArray());
+
+            var reloaded = new TimeStore();
+            reloaded.UseFolder(folder, TrackerSettings.CreateDefault(), rememberPath: false);
+            Assert.Equal(["one", "two", "three"], reloaded.Settings.Projects[0].InitiationPhrases);
+        }
+        finally
+        {
+            Delete(folder);
+        }
+    }
+
+    [Fact]
+    public void Saving_general_settings_keeps_phrases()
+    {
+        var folder = TempFolder();
+        try
+        {
+            var store = new TimeStore();
+            store.UseFolder(folder, TrackerSettings.CreateDefault(), rememberPath: false);
+            store.Settings.Projects[0].InitiationPhrases = ["Keep going"];
+            store.SaveSettings(store.Settings);
+
+            var settings = new SettingsViewModel(store, firstRun: false, activeProjectId: null);
+            settings.Projects[0].Phrases.Clear();
+            settings.DailyGoalText = "8";
+
+            Assert.True(settings.TrySave());
+            Assert.Equal(8, store.Settings.DailyGoalHours);
+            Assert.Equal(["Keep going"], store.Settings.Projects[0].InitiationPhrases);
+        }
+        finally
+        {
+            Delete(folder);
+        }
+    }
+
+    [Fact]
+    public void Pick_skips_disabled_projects_and_projects_without_phrases()
+    {
+        var cards = DashboardPhrasePicker.Pick(
+            [
+                Project("off", "Off", enabled: false, "Hidden"),
+                Project("empty", "Empty", enabled: true),
+                Project("blank", "Blank", enabled: true, "  "),
+                Project("on", "On", enabled: true, "Visible")
+            ],
+            new Random(1));
+
+        var card = Assert.Single(cards);
+        Assert.Equal("on", card.ProjectId);
+        Assert.Equal("Visible", card.Phrase);
+    }
+
+    [Fact]
+    public void Pick_keeps_every_enabled_project_with_a_phrase_in_order()
+    {
+        var projects = new[]
+        {
+            Project("a", "A", enabled: true, "A1", "A2"),
+            Project("b", "B", enabled: true, "B1"),
+            Project("c", "C", enabled: true, "C1", "C2", "C3"),
+            Project("off", "Off", enabled: false, "Hidden"),
+            Project("d", "D", enabled: true, "D1"),
+            Project("e", "E", enabled: true, "E1")
+        };
+
+        var first = DashboardPhrasePicker.Pick(projects, new Random(7));
+        var second = DashboardPhrasePicker.Pick(projects, new Random(7));
+
+        Assert.Equal(["a", "b", "c", "d", "e"], first.Select(card => card.ProjectId).ToArray());
+        Assert.Equal(first, second);
+        foreach (var card in first)
+        {
+            var project = projects.Single(item => item.Id == card.ProjectId);
+            Assert.Contains(card.Phrase, project.InitiationPhrases);
+        }
+    }
+
+    [Fact]
+    public void Pick_chooses_the_phrase_the_random_sequence_points_at()
+    {
+        var project = Project("a", "A", enabled: true, "First", "Second");
+
+        var first = Assert.Single(DashboardPhrasePicker.Pick([project], new SequenceRandom(0)));
+        var second = Assert.Single(DashboardPhrasePicker.Pick([project], new SequenceRandom(1)));
+
+        Assert.Equal("First", first.Phrase);
+        Assert.Equal("Second", second.Phrase);
+    }
+
+    [Fact]
+    public void Pick_is_empty_when_no_project_has_a_phrase()
+    {
+        var cards = DashboardPhrasePicker.Pick(
+            [Project("a", "A", enabled: true), Project("b", "B", enabled: false, "Nope")],
+            new Random(1));
+
+        Assert.Empty(cards);
+    }
+
+    static Project Project(string id, string name, bool enabled, params string[] phrases) => new()
+    {
+        Id = id,
+        Name = name,
+        Color = "#2EE59D",
+        SessionLengthMinutes = 40,
+        Enabled = enabled,
+        InitiationPhrases = [.. phrases]
+    };
+
+    static string TempFolder() => Path.Combine(
+        Path.GetTempPath(),
+        "timetracker-tests",
+        Guid.NewGuid().ToString("N"));
+
+    static void Delete(string folder)
+    {
+        if (Directory.Exists(folder))
+            Directory.Delete(folder, recursive: true);
+    }
+
+    sealed class SequenceRandom : Random
+    {
+        readonly int[] _values;
+        int _index;
+
+        public SequenceRandom(params int[] values) => _values = values;
+
+        public override int Next(int maxValue)
+        {
+            var value = _values[_index++];
+            return value % maxValue;
+        }
+    }
+}
