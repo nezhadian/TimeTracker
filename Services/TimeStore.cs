@@ -123,6 +123,76 @@ public sealed class TimeStore
         AtomicWrite(DayPath(date), JsonSerializer.Serialize(day, Json));
     }
 
+    public IReadOnlyList<ProjectTask> LoadTasks()
+    {
+        if (!HasDataFolder)
+            return [];
+
+        var dir = TasksDirectory;
+        if (!Directory.Exists(dir))
+            return [];
+
+        var tasks = new List<ProjectTask>();
+        foreach (var file in Directory.EnumerateFiles(dir, "*.json").ToList())
+        {
+            var task = ReadJson<ProjectTask>(file);
+            if (task is null)
+                continue;
+
+            task.Id = Path.GetFileNameWithoutExtension(file);
+            task.ProjectId ??= "";
+            task.Title = task.Title?.Trim() ?? "";
+            tasks.Add(task);
+        }
+
+        return tasks;
+    }
+
+    public void SaveTask(ProjectTask task)
+    {
+        if (string.IsNullOrWhiteSpace(task.Id))
+            task.Id = Guid.NewGuid().ToString("D");
+        task.ProjectId = task.ProjectId?.Trim() ?? "";
+        task.Title = task.Title?.Trim() ?? "";
+        AtomicWrite(TaskPath(task.Id), JsonSerializer.Serialize(task, Json));
+    }
+
+    public void DeleteTask(string id)
+    {
+        if (string.IsNullOrWhiteSpace(id) || !HasDataFolder)
+            return;
+
+        var path = TaskPath(id);
+        lock (IoLock)
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+    }
+
+    public bool MoveTask(string taskId, string projectId)
+    {
+        if (string.IsNullOrWhiteSpace(taskId) || string.IsNullOrWhiteSpace(projectId))
+            return false;
+
+        var tasks = LoadTasks();
+        var task = tasks.FirstOrDefault(item => item.Id == taskId);
+        if (task is null || task.ProjectId == projectId)
+            return false;
+
+        var order = 0;
+        foreach (var item in tasks)
+        {
+            if (item.ProjectId == projectId && item.Order >= order)
+                order = item.Order + 1;
+        }
+
+        task.ProjectId = projectId;
+        task.Order = order;
+        SaveTask(task);
+        return true;
+    }
+
     public int CountDays()
     {
         var dir = DaysDirectory;
@@ -221,8 +291,11 @@ public sealed class TimeStore
     string SettingsPath => Path.Combine(RequireFolder(), "settings.json");
     string StatePath => Path.Combine(RequireFolder(), "state.json");
     string DaysDirectory => Path.Combine(RequireFolder(), "days");
+    string TasksDirectory => Path.Combine(RequireFolder(), "tasks");
 
     string DayPath(DateOnly date) => Path.Combine(DaysDirectory, date.ToString("yyyy-MM-dd") + ".json");
+
+    string TaskPath(string id) => Path.Combine(TasksDirectory, id + ".json");
 
     string RequireFolder()
     {

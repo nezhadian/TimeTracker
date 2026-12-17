@@ -377,6 +377,215 @@ public class DashboardPhraseTests
         }
     }
 
+    [Fact]
+    public void Task_file_name_is_the_id_and_title_and_star_reload()
+    {
+        var folder = TempFolder();
+        try
+        {
+            var store = new TimeStore();
+            store.UseFolder(folder, TrackerSettings.CreateDefault(), rememberPath: false);
+            Assert.Empty(store.LoadTasks());
+
+            var id = Guid.NewGuid().ToString("D");
+            store.SaveTask(new ProjectTask
+            {
+                Id = id,
+                ProjectId = "p1",
+                Title = "  Write the spec  ",
+                IsImportant = true,
+                Order = 2
+            });
+
+            var path = Path.Combine(folder, "tasks", id + ".json");
+            Assert.True(File.Exists(path));
+            var json = File.ReadAllText(path);
+            Assert.Contains("\"isImportant\": true", json, StringComparison.Ordinal);
+
+            File.WriteAllText(Path.Combine(folder, "tasks", "broken.json"), "{");
+
+            var reloaded = new TimeStore();
+            reloaded.UseFolder(folder, TrackerSettings.CreateDefault(), rememberPath: false);
+            var task = Assert.Single(reloaded.LoadTasks());
+            Assert.Equal(id, task.Id);
+            Assert.Equal("p1", task.ProjectId);
+            Assert.Equal("Write the spec", task.Title);
+            Assert.True(task.IsImportant);
+            Assert.Equal(2, task.Order);
+        }
+        finally
+        {
+            Delete(folder);
+        }
+    }
+
+    [Fact]
+    public void Move_keeps_the_same_file_and_changes_project()
+    {
+        var folder = TempFolder();
+        try
+        {
+            var store = new TimeStore();
+            store.UseFolder(folder, TrackerSettings.CreateDefault(), rememberPath: false);
+            store.SaveTask(new ProjectTask { Id = "task-1", ProjectId = "a", Title = "Write", IsImportant = true, Order = 1 });
+            store.SaveTask(new ProjectTask { Id = "task-2", ProjectId = "b", Title = "Other", Order = 4 });
+
+            Assert.False(store.MoveTask("task-1", "a"));
+            Assert.True(store.MoveTask("task-1", "b"));
+
+            var path = Path.Combine(folder, "tasks", "task-1.json");
+            Assert.True(File.Exists(path));
+            Assert.True(File.Exists(Path.Combine(folder, "tasks", "task-2.json")));
+
+            var moved = store.LoadTasks().Single(task => task.Id == "task-1");
+            Assert.Equal("b", moved.ProjectId);
+            Assert.Equal(5, moved.Order);
+            Assert.Equal("Write", moved.Title);
+            Assert.True(moved.IsImportant);
+        }
+        finally
+        {
+            Delete(folder);
+        }
+    }
+
+    [Fact]
+    public void Pick_uses_the_first_important_title_and_ignores_a_later_one()
+    {
+        var tasks = new[]
+        {
+            new ProjectTask { Id = "later", ProjectId = "a", Title = "Later", IsImportant = true, Order = 2 },
+            new ProjectTask { Id = "first", ProjectId = "a", Title = "  First  ", IsImportant = true, Order = 1 },
+            new ProjectTask { Id = "blank", ProjectId = "a", Title = "   ", IsImportant = true, Order = 0 },
+            new ProjectTask { Id = "plain", ProjectId = "a", Title = "Nope", IsImportant = false, Order = -1 }
+        };
+
+        var titles = DashboardPhrasePicker.FirstImportantTitles(tasks);
+        Assert.Equal("First", Assert.Single(titles).Value);
+
+        var project = Project("a", "A", enabled: true, "Phrase");
+        var card = Assert.Single(DashboardPhrasePicker.Pick([project], new SequenceRandom(0), importantTitles: titles));
+        Assert.Equal("First", card.Phrase);
+    }
+
+    [Fact]
+    public void Pick_keeps_a_phrase_for_a_project_with_no_important_task_and_hides_it_off_schedule()
+    {
+        var friday = new DateOnly(2026, 12, 18);
+        var scheduled = Project("on", "On", enabled: true, "Visible");
+        var off = Project("off", "Off", enabled: true, "Hidden");
+        off.ActiveDays = ProjectActiveDays.Custom;
+        off.CustomWeekdays = [(int)DayOfWeek.Monday];
+
+        var cards = DashboardPhrasePicker.Pick([scheduled, off], new Random(1), friday, hour: 10);
+
+        var card = Assert.Single(cards);
+        Assert.Equal("on", card.ProjectId);
+        Assert.Equal("Visible", card.Phrase);
+    }
+
+    [Fact]
+    public void Pick_shows_an_unscheduled_important_task_after_the_start_hour_in_priority_order()
+    {
+        var friday = new DateOnly(2026, 12, 18);
+        var early = Project("early", "Early", enabled: true, "Early phrase");
+        early.Priority = 1;
+        var taskProject = Project("task", "Task", enabled: true, "Hidden phrase");
+        taskProject.Priority = 3;
+        taskProject.ActiveDays = ProjectActiveDays.Custom;
+        taskProject.CustomWeekdays = [(int)DayOfWeek.Monday];
+        taskProject.StartHour = 8;
+        var late = Project("late", "Late", enabled: true, "Late phrase");
+        late.Priority = 5;
+
+        var titles = new Dictionary<string, string> { ["task"] = "Write the spec" };
+        var cards = DashboardPhrasePicker.Pick(
+            [late, taskProject, early],
+            new SequenceRandom(0),
+            friday,
+            hour: 8,
+            keepPhrases: new Dictionary<string, string> { ["early"] = "Early phrase", ["late"] = "Late phrase" },
+            importantTitles: titles);
+
+        Assert.Equal(["early", "task", "late"], cards.Select(card => card.ProjectId).ToArray());
+        Assert.Equal(["Early phrase", "Write the spec", "Late phrase"], cards.Select(card => card.Phrase).ToArray());
+        Assert.Equal(560, cards[0].Width);
+        Assert.True(cards[0].Width > cards[1].Width);
+        Assert.True(cards[1].Width > cards[2].Width);
+        Assert.Equal(360, cards[2].Width);
+        Assert.Equal(
+            [DashboardCardLook.Card, DashboardCardLook.Card, DashboardCardLook.Card],
+            cards.Select(card => card.Look).ToArray());
+    }
+
+    [Fact]
+    public void Pick_hides_an_important_task_before_the_start_hour()
+    {
+        var friday = new DateOnly(2026, 12, 18);
+        var project = Project("a", "A", enabled: true, "Phrase");
+        project.StartHour = 8;
+        var titles = new Dictionary<string, string> { ["a"] = "Write" };
+
+        Assert.Empty(DashboardPhrasePicker.Pick([project], new Random(1), friday, hour: 7, importantTitles: titles));
+        Assert.Equal("Write", Assert.Single(DashboardPhrasePicker.Pick([project], new Random(1), friday, hour: 8, importantTitles: titles)).Phrase);
+    }
+
+    [Fact]
+    public void Pick_hides_an_important_task_after_the_daily_goal()
+    {
+        var project = Project("a", "A", enabled: true, "Phrase");
+        project.DailyGoalHours = 1;
+        var titles = new Dictionary<string, string> { ["a"] = "Write" };
+
+        var cards = DashboardPhrasePicker.Pick(
+            [project],
+            new Random(1),
+            new DateOnly(2026, 12, 18),
+            new Dictionary<string, long> { ["a"] = 3600 },
+            hour: 10,
+            importantTitles: titles);
+
+        Assert.Empty(cards);
+    }
+
+    [Fact]
+    public void Pick_keeps_priority_order_and_card_size_when_titles_are_present()
+    {
+        var friday = new DateOnly(2026, 12, 18);
+        var low = Project("low", "Low", enabled: true, "Low phrase");
+        low.Priority = 1;
+        var mid = Project("mid", "Mid", enabled: true, "Mid phrase");
+        mid.Priority = 3;
+        var high = Project("high", "High", enabled: true, "High phrase");
+        high.Priority = 8;
+        var last = Project("last", "Last", enabled: true, "Last phrase");
+        last.Priority = 9;
+
+        var plain = DashboardPhrasePicker.Pick([high, low, mid, last], new Random(1), friday, hour: 10);
+        var titled = DashboardPhrasePicker.Pick(
+            [high, low, mid, last],
+            new Random(1),
+            friday,
+            hour: 10,
+            importantTitles: new Dictionary<string, string>
+            {
+                ["low"] = "Spec",
+                ["mid"] = "Draft",
+                ["high"] = "Ship",
+                ["last"] = "Later"
+            });
+
+        Assert.Equal(plain.Select(card => card.ProjectId), titled.Select(card => card.ProjectId));
+        Assert.Equal(plain.Select(card => card.Width), titled.Select(card => card.Width));
+        Assert.Equal(plain.Select(card => card.PhraseFontSize), titled.Select(card => card.PhraseFontSize));
+        Assert.Equal(plain.Select(card => card.Look), titled.Select(card => card.Look));
+        Assert.Equal(plain.Select(card => card.ShowPhrase), titled.Select(card => card.ShowPhrase));
+        Assert.Equal(["Spec", "Draft", "Ship", "Later"], titled.Select(card => card.Phrase).ToArray());
+        Assert.True(titled[0].ShowPhrase);
+        Assert.Equal(DashboardCardLook.Muted, titled[3].Look);
+        Assert.False(titled[3].ShowPhrase);
+    }
+
     static Project Project(string id, string name, bool enabled, params string[] phrases) => new()
     {
         Id = id,

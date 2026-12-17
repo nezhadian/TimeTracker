@@ -41,11 +41,12 @@ public static class DashboardPhrasePicker
         IReadOnlyDictionary<string, long>? workedToday = null,
         IReadOnlySet<string>? workedYesterday = null,
         IReadOnlyDictionary<string, string>? keepPhrases = null,
-        int? hour = null)
+        int? hour = null,
+        IReadOnlyDictionary<string, string>? importantTitles = null)
     {
         var date = today ?? DateOnly.FromDateTime(DateTime.Today);
         var clockHour = hour ?? DateTime.Now.Hour;
-        var ranked = new List<(Project Project, int Index)>();
+        var ranked = new List<(Project Project, int Index, string? Title)>();
         var index = 0;
         foreach (var project in projects)
         {
@@ -56,13 +57,20 @@ public static class DashboardPhrasePicker
             var worked = 0L;
             if (workedToday is not null)
                 workedToday.TryGetValue(project.Id, out worked);
-            var yesterday = workedYesterday?.Contains(project.Id) == true;
-            if (!ProjectSchedule.IsScheduled(project, date, yesterday) || !ProjectSchedule.IsStarted(project, clockHour))
+            var title = ImportantTitle(project.Id, importantTitles);
+            if (!ProjectSchedule.IsStarted(project, clockHour))
                 continue;
+            if (title is null)
+            {
+                var yesterday = workedYesterday?.Contains(project.Id) == true;
+                if (!ProjectSchedule.IsScheduled(project, date, yesterday))
+                    continue;
+            }
+
             if (ProjectSchedule.ReachedDailyGoal(project, worked))
                 continue;
 
-            ranked.Add((project, order));
+            ranked.Add((project, order, title));
         }
 
         ranked.Sort((left, right) =>
@@ -78,7 +86,7 @@ public static class DashboardPhrasePicker
         {
             var project = ranked[rank].Project;
             var phrases = PhrasesOf(project);
-            var chosen = ChoosePhrase(project.Id, phrases, random, keepPhrases);
+            var chosen = ranked[rank].Title ?? ChoosePhrase(project.Id, phrases, random, keepPhrases);
             var (width, font) = Size(project.Priority, highest, span);
             var painted = Paint(rank);
             cards.Add(new DashboardPhraseCard(
@@ -100,6 +108,33 @@ public static class DashboardPhrasePicker
         }
 
         return cards;
+    }
+
+    public static Dictionary<string, string> FirstImportantTitles(IEnumerable<ProjectTask> tasks)
+    {
+        var map = new Dictionary<string, string>();
+        foreach (var task in tasks.OrderBy(item => item.Order).ThenBy(item => item.Id, StringComparer.Ordinal))
+        {
+            if (!task.IsImportant || string.IsNullOrEmpty(task.ProjectId))
+                continue;
+
+            var title = task.Title?.Trim() ?? "";
+            if (title.Length == 0 || map.ContainsKey(task.ProjectId))
+                continue;
+
+            map[task.ProjectId] = title;
+        }
+
+        return map;
+    }
+
+    static string? ImportantTitle(string projectId, IReadOnlyDictionary<string, string>? importantTitles)
+    {
+        if (importantTitles is null || !importantTitles.TryGetValue(projectId, out var title))
+            return null;
+
+        title = title.Trim();
+        return title.Length == 0 ? null : title;
     }
 
     static List<string> PhrasesOf(Project project)

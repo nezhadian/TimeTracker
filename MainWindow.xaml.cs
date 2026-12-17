@@ -5,8 +5,11 @@ using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
 using TimeTracker.Controls;
+using TimeTracker.Models;
 using TimeTracker.Services;
 using TimeTracker.ViewModels;
+using Windows.ApplicationModel.DataTransfer;
+using Windows.System;
 
 namespace TimeTracker;
 
@@ -264,5 +267,114 @@ public sealed partial class MainWindow : Window
             return;
         if (_viewModel.RemoveSavedBreakReasonCommand.CanExecute(reason))
             _viewModel.RemoveSavedBreakReasonCommand.Execute(reason);
+    }
+
+    const string TaskDragPrefix = "timetracker-task:";
+
+    void TaskGrip_PointerPressed(object sender, PointerRoutedEventArgs e)
+    {
+        if (sender is not UIElement element)
+            return;
+        if (!e.GetCurrentPoint(element).Properties.IsLeftButtonPressed)
+            return;
+
+        e.Handled = true;
+        _ = element.StartDragAsync(e.GetCurrentPoint(element));
+    }
+
+    void Task_DragStarting(UIElement sender, DragStartingEventArgs args)
+    {
+        if (sender is not FrameworkElement { DataContext: TaskEdit task })
+        {
+            args.Cancel = true;
+            return;
+        }
+
+        args.Data.SetText(TaskDragPrefix + task.Id);
+        args.AllowedOperations = DataPackageOperation.Move;
+    }
+
+    void TaskProjectList_DragOver(object sender, DragEventArgs e)
+    {
+        _ = sender;
+        var project = ProjectFrom(e.OriginalSource as DependencyObject);
+        if (project is not null && project.Id != _viewModel.SelectedTaskProject?.Id && e.DataView.Contains(StandardDataFormats.Text))
+            e.AcceptedOperation = DataPackageOperation.Move;
+        else
+            e.AcceptedOperation = DataPackageOperation.None;
+        e.Handled = true;
+    }
+
+    async void TaskProjectList_Drop(object sender, DragEventArgs e)
+    {
+        _ = sender;
+        if (ProjectFrom(e.OriginalSource as DependencyObject) is not Project project)
+            return;
+        if (!e.DataView.Contains(StandardDataFormats.Text))
+            return;
+
+        var text = await e.DataView.GetTextAsync();
+        if (string.IsNullOrEmpty(text) || !text.StartsWith(TaskDragPrefix, StringComparison.Ordinal))
+            return;
+
+        _viewModel.MoveTask(text[TaskDragPrefix.Length..], project.Id);
+    }
+
+    void TaskStar_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is ToggleButton { DataContext: TaskEdit task } button)
+            _viewModel.CommitTaskStar(task.Id, button.IsChecked == true);
+    }
+
+    void TaskTitle_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key != VirtualKey.Enter || sender is not TextBox { DataContext: TaskEdit task } box)
+            return;
+
+        e.Handled = true;
+        box.Text = _viewModel.CommitTaskTitle(task.Id, box.Text);
+    }
+
+    void TaskTitle_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (sender is TextBox { DataContext: TaskEdit task } box)
+            box.Text = _viewModel.CommitTaskTitle(task.Id, box.Text);
+    }
+
+    void NewTask_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key != VirtualKey.Enter || sender is not TextBox box)
+            return;
+
+        e.Handled = true;
+        AddTaskFromBox(box);
+    }
+
+    void NewTask_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (sender is TextBox box)
+            AddTaskFromBox(box);
+    }
+
+    void AddTaskFromBox(TextBox box)
+    {
+        var text = box.Text;
+        if (string.IsNullOrWhiteSpace(text))
+            return;
+
+        box.Text = "";
+        _viewModel.TryAddTask(text);
+    }
+
+    static Project? ProjectFrom(DependencyObject? source)
+    {
+        while (source is not null)
+        {
+            if (source is FrameworkElement { DataContext: Project project })
+                return project;
+            source = VisualTreeHelper.GetParent(source);
+        }
+
+        return null;
     }
 }

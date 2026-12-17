@@ -32,6 +32,11 @@
             <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE8FD;"/>
           </NavigationViewItem.Icon>
         </NavigationViewItem>
+        <NavigationViewItem Content="Tasks" Tag="tasks">
+          <NavigationViewItem.Icon>
+            <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE8A5;"/>
+          </NavigationViewItem.Icon>
+        </NavigationViewItem>
         <NavigationViewItem Content="History" Tag="history">
           <NavigationViewItem.Icon>
             <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE81C;"/>
@@ -529,6 +534,131 @@
               </StackPanel>
             </Grid>
           </Border>
+        </Grid>
+
+        <Grid Margin="16,12,20,16" Visibility="{Binding ShowTasks, Converter={StaticResource BoolVis}}">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="280"/>
+            <ColumnDefinition Width="16"/>
+            <ColumnDefinition Width="*"/>
+          </Grid.ColumnDefinitions>
+
+          <Border Padding="16"
+                  Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                  BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                  BorderThickness="1" CornerRadius="{ThemeResource ControlCornerRadius}">
+            <Grid>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+              </Grid.RowDefinitions>
+              <TextBlock Text="Tasks" Style="{ThemeResource TitleTextBlockStyle}" Margin="4,0,4,12"/>
+              <ListView x:Name="TaskProjectList" Grid.Row="1" ItemsSource="{Binding TaskProjects}"
+                        SelectedItem="{Binding SelectedTaskProject, Mode=TwoWay}"
+                        SelectionMode="Single"
+                        AllowDrop="True"
+                        DragOver="TaskProjectList_DragOver"
+                        Drop="TaskProjectList_Drop">
+                <ListView.ItemContainerStyle>
+                  <Style TargetType="ListViewItem">
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                  </Style>
+                </ListView.ItemContainerStyle>
+                <ListView.ItemTemplate>
+                  <DataTemplate>
+                    <Grid ColumnSpacing="8">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                      </Grid.ColumnDefinitions>
+                      <Ellipse Width="10" Height="10" VerticalAlignment="Center"
+                               Fill="{Binding Color, Converter={StaticResource HexBrush}}"/>
+                      <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                    </Grid>
+                  </DataTemplate>
+                </ListView.ItemTemplate>
+              </ListView>
+            </Grid>
+          </Border>
+
+          <Border Grid.Column="2" Padding="24"
+                  Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                  BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                  BorderThickness="1" CornerRadius="{ThemeResource ControlCornerRadius}"
+                  Visibility="{Binding HasSelectedTaskProject, Converter={StaticResource BoolVis}}">
+            <Grid>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+              </Grid.RowDefinitions>
+              <TextBlock Text="{Binding SelectedTaskProject.Name}" Style="{ThemeResource TitleTextBlockStyle}"
+                         Margin="0,0,0,12" TextWrapping="Wrap"/>
+              <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                <ItemsControl ItemsSource="{Binding TaskRows}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Grid Margin="0,0,0,8" ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="Auto"/>
+                          <ColumnDefinition Width="Auto"/>
+                          <ColumnDefinition Width="*"/>
+                          <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Border Width="28" Height="32" VerticalAlignment="Center"
+                                Background="Transparent" CanDrag="True"
+                                PointerPressed="TaskGrip_PointerPressed"
+                                DragStarting="Task_DragStarting"
+                                ToolTipService.ToolTip="Drag to another project"
+                                AutomationProperties.Name="Drag task">
+                          <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE76F;" FontSize="14"
+                                    HorizontalAlignment="Center" VerticalAlignment="Center"
+                                    IsHitTestVisible="False"/>
+                        </Border>
+                        <ToggleButton Grid.Column="1" VerticalAlignment="Center"
+                                      Background="Transparent" BorderThickness="0" Padding="4"
+                                      MinWidth="32" MinHeight="32"
+                                      IsChecked="{Binding IsImportant, Mode=TwoWay}"
+                                      Click="TaskStar_Click"
+                                      ToolTipService.ToolTip="Important"
+                                      AutomationProperties.Name="Important">
+                          <Grid>
+                            <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE734;" FontSize="16"
+                                      Visibility="{Binding IsImportant, Converter={StaticResource BoolVisInvert}}"/>
+                            <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE735;" FontSize="16"
+                                      Visibility="{Binding IsImportant, Converter={StaticResource BoolVis}}"/>
+                          </Grid>
+                        </ToggleButton>
+                        <TextBox Grid.Column="2"
+                                 Text="{Binding Title, Mode=TwoWay}"
+                                 KeyDown="TaskTitle_KeyDown"
+                                 LostFocus="TaskTitle_LostFocus"/>
+                        <Button Grid.Column="3" VerticalAlignment="Center"
+                                Background="Transparent" BorderThickness="0" Padding="6,4"
+                                MinWidth="32" MinHeight="32"
+                                Command="{Binding DataContext.RemoveTaskCommand, ElementName=Root}"
+                                CommandParameter="{Binding}"
+                                ToolTipService.ToolTip="Remove task"
+                                AutomationProperties.Name="Remove task">
+                          <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE74D;" FontSize="12"/>
+                        </Button>
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+              <TextBox Grid.Row="2" Margin="0,12,0,0"
+                       Text="{Binding NewTaskTitle, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                       PlaceholderText="Add a task"
+                       KeyDown="NewTask_KeyDown"
+                       LostFocus="NewTask_LostFocus"/>
+            </Grid>
+          </Border>
+          <TextBlock Grid.Column="2" Text="Turn on a project to add tasks."
+                     Style="{ThemeResource BodyTextBlockStyle}"
+                     HorizontalAlignment="Center" VerticalAlignment="Center"
+                     TextWrapping="Wrap" TextAlignment="Center" Margin="24"
+                     Visibility="{Binding HasSelectedTaskProject, Converter={StaticResource BoolVisInvert}}"/>
         </Grid>
 
         <Grid Margin="16,12,20,16" Visibility="{Binding ShowHistory, Converter={StaticResource BoolVis}}">

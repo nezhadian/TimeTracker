@@ -31,12 +31,21 @@ public partial class MainViewModel : ObservableObject
         BreakMinutesText = "5";
         ProjectEditor = new SettingsViewModel(store, firstRun: false, activeProjectId: null);
         SelectedProjectEdit = ProjectEditor.Projects.FirstOrDefault();
+        LoadTasks();
         RefreshDashboard();
     }
 
     public SettingsViewModel ProjectEditor { get; }
 
     public ObservableCollection<DashboardPhraseCard> DashboardCards { get; } = [];
+
+    public ObservableCollection<Project> TaskProjects { get; } = [];
+
+    public ObservableCollection<TaskEdit> TaskRows { get; } = [];
+
+    readonly List<ProjectTask> _tasks = [];
+    int _taskLoad;
+    bool _keepDashboardPhrases;
 
     public XamlRoot? DialogXamlRoot { get; set; }
 
@@ -168,6 +177,15 @@ public partial class MainViewModel : ObservableObject
     private bool _showDashboard = true;
 
     [ObservableProperty]
+    private bool _showTasks;
+
+    [ObservableProperty]
+    private Project? _selectedTaskProject;
+
+    [ObservableProperty]
+    private string _newTaskTitle = "";
+
+    [ObservableProperty]
     private bool _hasDashboardCards;
 
     [ObservableProperty]
@@ -230,7 +248,9 @@ public partial class MainViewModel : ObservableObject
     bool _yesterdayLoaded;
     readonly HashSet<string> _workedYesterday = [];
 
-    public bool ShowFocus => !ShowHistory && !ShowLifeCalendar && !ShowProjects && !ShowDashboard;
+    public bool ShowFocus => !ShowHistory && !ShowLifeCalendar && !ShowProjects && !ShowDashboard && !ShowTasks;
+
+    public bool HasSelectedTaskProject => SelectedTaskProject is not null;
 
     public bool HasSelectedProjectEdit => SelectedProjectEdit is not null;
 
@@ -273,6 +293,7 @@ public partial class MainViewModel : ObservableObject
         _store.ImportBreakReasonsFromHistory();
         ReloadProjects();
         ReloadBreakReasons();
+        LoadTasks();
         Refresh();
         if (wasRunning && _clock.IsSessionComplete)
             AlertSessionCompleted();
@@ -444,6 +465,7 @@ public partial class MainViewModel : ObservableObject
         var history = tag == "history";
         var life = tag == "life";
         var projects = tag == "projects";
+        var tasks = tag == "tasks";
 
         if (dashboard)
             ShowDashboard = true;
@@ -453,6 +475,8 @@ public partial class MainViewModel : ObservableObject
             ShowLifeCalendar = true;
         if (projects)
             ShowProjects = true;
+        if (tasks)
+            ShowTasks = true;
 
         if (!history)
             ShowHistory = false;
@@ -462,13 +486,17 @@ public partial class MainViewModel : ObservableObject
             ShowProjects = false;
         if (!dashboard)
             ShowDashboard = false;
+        if (!tasks)
+            ShowTasks = false;
     }
 
     void ApplySavedSettings()
     {
+        _keepDashboardPhrases = false;
         _clock.Restore(DateTimeOffset.Now);
         ReloadProjects();
         ReloadBreakReasons();
+        LoadTasks();
         Refresh();
         if (ShowDashboard)
             RefreshDashboard();
@@ -616,11 +644,35 @@ public partial class MainViewModel : ObservableObject
 
     partial void OnShowProjectsChanged(bool value) => OnPropertyChanged(nameof(ShowFocus));
 
-    partial void OnShowDashboardChanged(bool value)
+    partial void OnShowTasksChanged(bool value)
     {
         OnPropertyChanged(nameof(ShowFocus));
         if (value)
-            RefreshDashboard();
+            LoadTasks();
+    }
+
+    partial void OnSelectedTaskProjectChanged(Project? value)
+    {
+        OnPropertyChanged(nameof(HasSelectedTaskProject));
+        if (_taskLoad > 0)
+            return;
+        NewTaskTitle = "";
+        FillTaskRows();
+    }
+
+    partial void OnShowDashboardChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ShowFocus));
+        if (!value)
+            return;
+        if (_keepDashboardPhrases)
+        {
+            _keepDashboardPhrases = false;
+            SyncDashboard(TodaySlices(DateTimeOffset.Now), reshuffle: false);
+            return;
+        }
+
+        RefreshDashboard();
     }
 
     partial void OnSelectedProjectEditChanged(ProjectEdit? value) => OnPropertyChanged(nameof(HasSelectedProjectEdit));
@@ -793,6 +845,160 @@ public partial class MainViewModel : ObservableObject
             yield return reason.Text;
     }
 
+    void LoadTasks()
+    {
+        _taskLoad++;
+        try
+        {
+            _tasks.Clear();
+            if (_store.HasDataFolder)
+                _tasks.AddRange(_store.LoadTasks());
+
+            var selectedId = SelectedTaskProject?.Id;
+            TaskProjects.Clear();
+            foreach (var project in _store.Settings.Projects)
+            {
+                if (project.Enabled)
+                    TaskProjects.Add(project);
+            }
+
+            SelectedTaskProject = TaskProjects.FirstOrDefault(project => project.Id == selectedId)
+                ?? TaskProjects.FirstOrDefault();
+        }
+        finally
+        {
+            _taskLoad--;
+        }
+
+        FillTaskRows();
+    }
+
+    void FillTaskRows()
+    {
+        TaskRows.Clear();
+        if (SelectedTaskProject is null)
+            return;
+
+        var projectId = SelectedTaskProject.Id;
+        foreach (var task in _tasks.Where(item => item.ProjectId == projectId)
+                     .OrderBy(item => item.Order)
+                     .ThenBy(item => item.Id, StringComparer.Ordinal))
+            TaskRows.Add(TaskEdit.From(task));
+    }
+
+    public void TryAddTask(string? text)
+    {
+        if (SelectedTaskProject is null)
+            return;
+
+        var title = (text ?? NewTaskTitle).Trim();
+        if (title.Length == 0)
+            return;
+
+        var projectId = SelectedTaskProject.Id;
+        var task = new ProjectTask
+        {
+            Id = Guid.NewGuid().ToString("D"),
+            ProjectId = projectId,
+            Title = title,
+            IsImportant = false,
+            Order = NextTaskOrder(projectId)
+        };
+        _store.SaveTask(task);
+        _tasks.Add(task);
+        NewTaskTitle = "";
+        if (SelectedTaskProject?.Id == projectId)
+            TaskRows.Add(TaskEdit.From(task));
+    }
+
+    public string CommitTaskTitle(string id, string title)
+    {
+        var task = _tasks.FirstOrDefault(item => item.Id == id);
+        if (task is null)
+            return title.Trim();
+
+        title = title.Trim();
+        if (task.Title != title)
+        {
+            task.Title = title;
+            _store.SaveTask(task);
+            NoteTaskDashboardChange();
+        }
+
+        var row = TaskRows.FirstOrDefault(item => item.Id == id);
+        if (row is not null && row.Title != title)
+            row.Title = title;
+        return title;
+    }
+
+    public void CommitTaskStar(string id, bool important)
+    {
+        var task = _tasks.FirstOrDefault(item => item.Id == id);
+        if (task is null || task.IsImportant == important)
+            return;
+
+        task.IsImportant = important;
+        _store.SaveTask(task);
+        var row = TaskRows.FirstOrDefault(item => item.Id == id);
+        if (row is not null && row.IsImportant != important)
+            row.IsImportant = important;
+        NoteTaskDashboardChange();
+    }
+
+    [RelayCommand]
+    void RemoveTask(TaskEdit? row)
+    {
+        if (row is null)
+            return;
+
+        _store.DeleteTask(row.Id);
+        _tasks.RemoveAll(task => task.Id == row.Id);
+        TaskRows.Remove(row);
+        NoteTaskDashboardChange();
+    }
+
+    public void MoveTask(string taskId, string projectId)
+    {
+        if (string.IsNullOrWhiteSpace(taskId) || string.IsNullOrWhiteSpace(projectId))
+            return;
+        if (TaskProjects.All(project => project.Id != projectId))
+            return;
+        if (!_store.MoveTask(taskId, projectId))
+            return;
+
+        var updated = _store.LoadTasks().FirstOrDefault(item => item.Id == taskId);
+        var task = _tasks.FirstOrDefault(item => item.Id == taskId);
+        if (task is not null && updated is not null)
+        {
+            task.ProjectId = updated.ProjectId;
+            task.Order = updated.Order;
+        }
+
+        var row = TaskRows.FirstOrDefault(item => item.Id == taskId);
+        if (row is not null)
+            TaskRows.Remove(row);
+        NoteTaskDashboardChange();
+    }
+
+    int NextTaskOrder(string projectId)
+    {
+        var order = 0;
+        foreach (var task in _tasks)
+        {
+            if (task.ProjectId == projectId && task.Order >= order)
+                order = task.Order + 1;
+        }
+
+        return order;
+    }
+
+    void NoteTaskDashboardChange()
+    {
+        _keepDashboardPhrases = true;
+        if (ShowDashboard)
+            SyncDashboard(TodaySlices(DateTimeOffset.Now), reshuffle: false);
+    }
+
     void ReloadProjects()
     {
         _suppress++;
@@ -905,7 +1111,8 @@ public partial class MainViewModel : ObservableObject
             worked,
             WorkedYesterday(today),
             keep,
-            DateTimeOffset.Now.Hour);
+            DateTimeOffset.Now.Hour,
+            DashboardPhrasePicker.FirstImportantTitles(_tasks));
         if (!reshuffle && SameDashboard(picked))
             return;
 
