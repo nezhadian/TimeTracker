@@ -45,11 +45,10 @@ public static class ProjectSchedule
         (DayOfWeek.Sunday, "Sunday")
     ];
 
-    public static bool IsScheduled(Project project, DateOnly date, bool workedYesterday, int hour)
-    {
-        if (hour < project.StartHour)
-            return false;
+    public static bool IsStarted(Project project, int hour) => hour >= project.StartHour;
 
+    public static bool IsScheduled(Project project, DateOnly date, bool workedYesterday)
+    {
         return project.ActiveDays switch
         {
             ProjectActiveDays.EveryOtherDay => !workedYesterday,

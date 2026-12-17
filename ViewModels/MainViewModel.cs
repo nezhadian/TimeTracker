@@ -226,7 +226,6 @@ public partial class MainViewModel : ObservableObject
 
     DateTimeOffset _forceWorkUntil;
     DateOnly _overviewDate;
-    int _overviewHour = -1;
     DateOnly _cachedYesterday;
     bool _yesterdayLoaded;
     readonly HashSet<string> _workedYesterday = [];
@@ -877,7 +876,7 @@ public partial class MainViewModel : ObservableObject
         }
 
         var today = TimeMath.LocalDate(now);
-        if (today != _overviewDate || now.Hour != _overviewHour)
+        if (today != _overviewDate)
             SyncOverviewProjects();
 
         UpdateRing(now, slices);
@@ -928,7 +927,11 @@ public partial class MainViewModel : ObservableObject
             if (current.ProjectId != card.ProjectId
                 || current.Phrase != card.Phrase
                 || current.Width != card.Width
-                || current.PhraseFontSize != card.PhraseFontSize)
+                || current.PhraseFontSize != card.PhraseFontSize
+                || current.Look != card.Look
+                || current.FillHex != card.FillHex
+                || current.ForegroundHex != card.ForegroundHex
+                || current.ShowPhrase != card.ShowPhrase)
                 return false;
         }
 
@@ -1526,7 +1529,7 @@ public partial class MainViewModel : ObservableObject
         HasHistoryEvents = HistoryEvents.Count > 0;
         _historyStamp = HistoryTimelineBuilder.Stamp(day);
         SyncHistoryStops();
-        SyncHistoryOverviewProjects(ProjectsForDay(day));
+        SyncHistoryOverviewProjects(day);
         BindHistoryRings(day);
         OnPropertyChanged(nameof(HistoryBarItems));
     }
@@ -1765,16 +1768,18 @@ public partial class MainViewModel : ObservableObject
         var now = DateTimeOffset.Now;
         var today = TimeMath.LocalDate(now);
         _overviewDate = today;
-        _overviewHour = now.Hour;
         var yesterday = WorkedYesterday(today);
         var visible = OverviewProjects.ToDictionary(item => item.Id, item => item.IncludeInRing);
         OverviewProjects.Clear();
-        foreach (var project in _store.Settings.Projects.Where(project => project.Enabled))
-        {
-            if (!ProjectSchedule.IsScheduled(project, today, yesterday.Contains(project.Id), now.Hour))
-                continue;
+        foreach (var project in ActiveOn(today, yesterday))
             OverviewProjects.Add(new OverviewProjectItem(project, visible.GetValueOrDefault(project.Id, true), ApplyOverviewProjectFilter));
-        }
+    }
+
+    List<Project> ActiveOn(DateOnly date, IReadOnlySet<string> workedYesterday)
+    {
+        return _store.Settings.Projects
+            .Where(project => project.Enabled && ProjectSchedule.IsScheduled(project, date, workedYesterday.Contains(project.Id)))
+            .ToList();
     }
 
     void ApplyOverviewProjectFilter()
@@ -1784,11 +1789,11 @@ public partial class MainViewModel : ObservableObject
         UpdateRing(DateTimeOffset.Now, TodaySlices(DateTimeOffset.Now));
     }
 
-    void SyncHistoryOverviewProjects(IReadOnlyList<Project> projects)
+    void SyncHistoryOverviewProjects(DayFile day)
     {
         var visible = HistoryOverviewProjects.ToDictionary(item => item.Id, item => item.IncludeInRing);
         HistoryOverviewProjects.Clear();
-        foreach (var project in projects)
+        foreach (var project in HistoryRingProjects(day))
             HistoryOverviewProjects.Add(new OverviewProjectItem(project, visible.GetValueOrDefault(project.Id, true), ApplyHistoryOverviewFilter));
     }
 
@@ -1801,12 +1806,10 @@ public partial class MainViewModel : ObservableObject
 
     void BindHistoryRings(DayFile day)
     {
-        var projects = ProjectsForDay(day);
+        var projects = HistoryRingProjects(day);
         var dailyGoal = day.Totals.DailyGoalHours > 0 ? day.Totals.DailyGoalHours : _store.Settings.DailyGoalHours;
         var includedIds = HistoryOverviewProjects.Where(item => item.IncludeInRing).Select(item => item.Id).ToHashSet();
-        var included = HistoryOverviewProjects.Count == 0
-            ? projects
-            : projects.Where(project => includedIds.Contains(project.Id)).ToList();
+        var included = projects.Where(project => includedIds.Contains(project.Id)).ToList();
         var chartIds = included.Select(project => project.Id).ToHashSet();
         var slices = day.Slices.Where(slice => chartIds.Contains(slice.ProjectId)).ToList();
         HistoryOverviewSegments = DailyRingBuilder.BuildOverview(included, slices, dailyGoal);
@@ -1814,44 +1817,17 @@ public partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(HistoryOverviewSegments));
     }
 
-    List<Project> ProjectsForDay(DayFile day)
+    List<Project> HistoryRingProjects(DayFile day)
     {
-        var projects = new List<Project>();
-        var seen = new HashSet<string>();
-        foreach (var snap in day.Totals.ProjectGoals)
-        {
-            if (string.IsNullOrWhiteSpace(snap.ProjectId) || !seen.Add(snap.ProjectId))
-                continue;
-            projects.Add(new Project
-            {
-                Id = snap.ProjectId,
-                Name = string.IsNullOrWhiteSpace(snap.Name) ? "Project" : snap.Name,
-                Color = string.IsNullOrWhiteSpace(snap.Color) ? "#2EE59D" : snap.Color,
-                DailyGoalHours = snap.GoalHours
-            });
-        }
+        var today = TimeMath.LocalDate(DateTimeOffset.Now);
+        if (DateOnly.TryParse(day.Date, out var date) && date == today)
+            return ActiveOn(today, WorkedYesterday(today));
 
-        foreach (var project in _store.Settings.Projects)
-        {
-            if (!seen.Add(project.Id))
-                continue;
-            projects.Add(project);
-        }
-
-        foreach (var group in day.Slices.GroupBy(slice => slice.ProjectId))
-        {
-            if (string.IsNullOrWhiteSpace(group.Key) || !seen.Add(group.Key))
-                continue;
-            var sample = group.Last();
-            projects.Add(new Project
-            {
-                Id = sample.ProjectId,
-                Name = string.IsNullOrWhiteSpace(sample.Name) ? "Project" : sample.Name,
-                Color = string.IsNullOrWhiteSpace(sample.Color) ? "#2EE59D" : sample.Color
-            });
-        }
-
-        return projects;
+        return HistoryRingFilter.AboveAccuracy(
+            day.Slices,
+            _store.Settings.Projects,
+            day.Totals.ProjectGoals ?? [],
+            ThresholdSeconds);
     }
 
     bool IsLive => _clock.State.Session is not null || _clock.State.Break is not null;

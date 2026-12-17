@@ -2,6 +2,12 @@ using TimeTracker.Models;
 
 namespace TimeTracker.Services;
 
+public enum DashboardCardLook
+{
+    Card,
+    Muted
+}
+
 public sealed record DashboardPhraseCard(
     string ProjectId,
     string ProjectName,
@@ -9,12 +15,20 @@ public sealed record DashboardPhraseCard(
     string Phrase,
     int Priority,
     double Width,
-    double PhraseFontSize);
+    double PhraseFontSize,
+    DashboardCardLook Look,
+    string FillHex,
+    string StrokeHex,
+    string ForegroundHex,
+    bool ShowPhrase,
+    bool ShowDot,
+    double BorderWeight,
+    double PaddingAmount);
 
 public static class DashboardPhrasePicker
 {
     public const string FallbackPhrase = "JUST DO IT";
-    public const int SuggestionCount = 3;
+    public const string MutedHex = "#9AA0A6";
     const double MinWidth = 360;
     const double MaxWidth = 560;
     const double MinPhraseFont = 18;
@@ -43,7 +57,7 @@ public static class DashboardPhrasePicker
             if (workedToday is not null)
                 workedToday.TryGetValue(project.Id, out worked);
             var yesterday = workedYesterday?.Contains(project.Id) == true;
-            if (!ProjectSchedule.IsScheduled(project, date, yesterday, clockHour))
+            if (!ProjectSchedule.IsScheduled(project, date, yesterday) || !ProjectSchedule.IsStarted(project, clockHour))
                 continue;
             if (ProjectSchedule.ReachedDailyGoal(project, worked))
                 continue;
@@ -57,16 +71,32 @@ public static class DashboardPhrasePicker
             return byPriority != 0 ? byPriority : left.Index.CompareTo(right.Index);
         });
 
-        var shown = ranked.Take(SuggestionCount).ToList();
-        var span = shown.Count == 0 ? 0 : shown.Max(item => item.Project.Priority) - shown.Min(item => item.Project.Priority);
-        var highest = shown.Count == 0 ? 0 : shown.Max(item => item.Project.Priority);
-        var cards = new List<DashboardPhraseCard>(shown.Count);
-        foreach (var (project, _) in shown)
+        var span = ranked.Count == 0 ? 0 : ranked.Max(item => item.Project.Priority) - ranked.Min(item => item.Project.Priority);
+        var highest = ranked.Count == 0 ? 0 : ranked.Max(item => item.Project.Priority);
+        var cards = new List<DashboardPhraseCard>(ranked.Count);
+        for (var rank = 0; rank < ranked.Count; rank++)
         {
+            var project = ranked[rank].Project;
             var phrases = PhrasesOf(project);
             var chosen = ChoosePhrase(project.Id, phrases, random, keepPhrases);
             var (width, font) = Size(project.Priority, highest, span);
-            cards.Add(new DashboardPhraseCard(project.Id, project.Name, project.Color, chosen, project.Priority, width, font));
+            var painted = Paint(rank);
+            cards.Add(new DashboardPhraseCard(
+                project.Id,
+                project.Name,
+                project.Color,
+                chosen,
+                project.Priority,
+                width,
+                font,
+                painted.Look,
+                painted.Fill,
+                painted.Stroke,
+                painted.Foreground,
+                painted.ShowPhrase,
+                painted.ShowDot,
+                painted.BorderWeight,
+                painted.Padding));
         }
 
         return cards;
@@ -100,6 +130,15 @@ public static class DashboardPhrasePicker
             return kept;
 
         return phrases.Count == 0 ? FallbackPhrase : phrases[random.Next(phrases.Count)];
+    }
+
+    static (DashboardCardLook Look, string Fill, string Stroke, string Foreground, bool ShowPhrase, bool ShowDot, double BorderWeight, double Padding) Paint(int rank)
+    {
+        return rank switch
+        {
+            0 or 1 or 2 => (DashboardCardLook.Card, "ThemeCard", "ThemeStroke", "ThemeText", true, true, 1, 20),
+            _ => (DashboardCardLook.Muted, "Transparent", "Transparent", MutedHex, false, false, 0, 4)
+        };
     }
 
     static (double Width, double Font) Size(int priority, int highest, int span)

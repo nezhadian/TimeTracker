@@ -156,7 +156,7 @@ public class DashboardPhraseTests
     }
 
     [Fact]
-    public void Pick_keeps_the_first_three_enabled_projects_in_order()
+    public void Pick_keeps_every_enabled_project_with_a_phrase_in_order()
     {
         var projects = new[]
         {
@@ -171,7 +171,10 @@ public class DashboardPhraseTests
         var first = DashboardPhrasePicker.Pick(projects, new Random(7));
         var second = DashboardPhrasePicker.Pick(projects, new Random(7));
 
-        Assert.Equal(["a", "b", "c"], first.Select(card => card.ProjectId).ToArray());
+        Assert.Equal(["a", "b", "c", "d", "e"], first.Select(card => card.ProjectId).ToArray());
+        Assert.Equal(
+            [DashboardCardLook.Card, DashboardCardLook.Card, DashboardCardLook.Card, DashboardCardLook.Muted, DashboardCardLook.Muted],
+            first.Select(card => card.Look).ToArray());
         Assert.Equal(first, second);
         foreach (var card in first)
         {
@@ -244,7 +247,11 @@ public class DashboardPhraseTests
             new Dictionary<string, long> { ["done"] = 3600, ["low"] = 10 },
             new HashSet<string> { "skip" });
 
-        Assert.Equal(["low", "even", "custom"], cards.Select(card => card.ProjectId).ToArray());
+        Assert.Equal(["low", "even", "custom", "high"], cards.Select(card => card.ProjectId).ToArray());
+        Assert.Equal(DashboardCardLook.Card, cards[0].Look);
+        Assert.True(cards[1].ShowPhrase);
+        Assert.True(cards[2].ShowDot);
+        Assert.False(cards[3].ShowPhrase);
         Assert.Equal(560, cards[0].Width);
         Assert.Equal(360, cards[^1].Width);
         Assert.True(cards[0].Width > cards[1].Width);
@@ -261,6 +268,28 @@ public class DashboardPhraseTests
             keepPhrases: new Dictionary<string, string> { ["a"] = "Second" });
 
         Assert.Equal("Second", Assert.Single(kept).Phrase);
+    }
+
+    [Fact]
+    public void Elapsed_day_ring_keeps_only_work_past_the_time_accuracy()
+    {
+        var known = new List<Project>
+        {
+            new() { Id = "long", Name = "Long", Color = "#111111", DailyGoalHours = 2 },
+            new() { Id = "short", Name = "Short", Color = "#222222" },
+            new() { Id = "none", Name = "None", Color = "#333333" }
+        };
+        var slices = new List<WorkSlice>
+        {
+            new() { ProjectId = "long", Name = "Long", Seconds = 200 },
+            new() { ProjectId = "short", Name = "Short", Seconds = 180 },
+            new() { ProjectId = "gone", Name = "Gone", Color = "#444444", Seconds = 181 }
+        };
+
+        var shown = HistoryRingFilter.AboveAccuracy(slices, known, [], accuracySeconds: 180);
+
+        Assert.Equal(["long", "gone"], shown.Select(project => project.Id).ToArray());
+        Assert.Equal(2, shown[0].DailyGoalHours);
     }
 
     [Fact]

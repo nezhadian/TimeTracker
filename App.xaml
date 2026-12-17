@@ -12,6 +12,7 @@
       <conv:HexToBrushConverter x:Key="HexBrush"/>
       <conv:BoolToVisibilityConverter x:Key="BoolVis"/>
       <conv:BoolToVisibilityConverter x:Key="BoolVisInvert" Invert="True"/>
+      <conv:DoubleToThicknessConverter x:Key="UniformThickness"/>
       <Style x:Key="FocusCtaButton" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
         <Setter Property="Width" Value="36"/>
         <Setter Property="Height" Value="36"/>
