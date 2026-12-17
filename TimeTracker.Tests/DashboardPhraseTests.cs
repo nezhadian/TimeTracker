@@ -134,7 +134,7 @@ public class DashboardPhraseTests
     }
 
     [Fact]
-    public void Pick_skips_disabled_projects_and_projects_without_phrases()
+    public void Pick_skips_disabled_projects_and_uses_the_fallback_phrase()
     {
         var cards = DashboardPhrasePicker.Pick(
             [
@@ -145,9 +145,10 @@ public class DashboardPhraseTests
             ],
             new Random(1));
 
-        var card = Assert.Single(cards);
-        Assert.Equal("on", card.ProjectId);
-        Assert.Equal("Visible", card.Phrase);
+        Assert.Equal(["empty", "blank", "on"], cards.Select(card => card.ProjectId).ToArray());
+        Assert.Equal(DashboardPhrasePicker.FallbackPhrase, cards[0].Phrase);
+        Assert.Equal(DashboardPhrasePicker.FallbackPhrase, cards[1].Phrase);
+        Assert.Equal("Visible", cards[2].Phrase);
     }
 
     [Fact]
@@ -188,13 +189,15 @@ public class DashboardPhraseTests
     }
 
     [Fact]
-    public void Pick_is_empty_when_no_project_has_a_phrase()
+    public void Pick_uses_the_fallback_when_a_project_has_no_phrase()
     {
         var cards = DashboardPhrasePicker.Pick(
             [Project("a", "A", enabled: true), Project("b", "B", enabled: false, "Nope")],
             new Random(1));
 
-        Assert.Empty(cards);
+        var card = Assert.Single(cards);
+        Assert.Equal("a", card.ProjectId);
+        Assert.Equal(DashboardPhrasePicker.FallbackPhrase, card.Phrase);
     }
 
     static Project Project(string id, string name, bool enabled, params string[] phrases) => new()

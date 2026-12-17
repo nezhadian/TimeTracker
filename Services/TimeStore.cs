@@ -322,24 +322,28 @@ public sealed class TimeStore
         settings.HiddenBreakReasons.RemoveAll(IsPresetBreakReason);
         settings.BreakReasons ??= [];
         settings.BreakReasons = DistinctReasons(settings.BreakReasons);
-        settings.BreakReasons.RemoveAll(item => IsPresetBreakReason(item) || IsHiddenReason(settings, item));
+        settings.BreakReasons.RemoveAll(item => IsPresetBreakReason(item) || IsNotLoggedReason(item) || IsHiddenReason(settings, item));
     }
 
     public const string LongBreakReason = "Long Break";
     public const string ShortBreakReason = "Short Break";
+    public const string NotLoggedReason = "NOT LOGGED";
 
     public static bool IsPresetBreakReason(string? reason)
         => string.Equals(reason?.Trim(), LongBreakReason, StringComparison.OrdinalIgnoreCase)
            || string.Equals(reason?.Trim(), ShortBreakReason, StringComparison.OrdinalIgnoreCase);
 
+    public static bool IsNotLoggedReason(string? reason)
+        => string.Equals(reason?.Trim(), NotLoggedReason, StringComparison.OrdinalIgnoreCase);
+
     public IReadOnlyList<string> ListBreakReasons()
         => DistinctReasons(Settings.BreakReasons.Concat(HistoryBreakReasons())
-            .Where(reason => !IsPresetBreakReason(reason) && !IsHiddenReason(Settings, reason)));
+            .Where(reason => !IsPresetBreakReason(reason) && !IsNotLoggedReason(reason) && !IsHiddenReason(Settings, reason)));
 
     public void RememberBreakReason(string reason)
     {
         reason = reason.Trim();
-        if (reason.Length == 0 || IsPresetBreakReason(reason))
+        if (reason.Length == 0 || IsPresetBreakReason(reason) || IsNotLoggedReason(reason))
             return;
 
         Settings.BreakReasons ??= [];
@@ -355,7 +359,7 @@ public sealed class TimeStore
     public void ForgetBreakReason(string reason)
     {
         reason = reason.Trim();
-        if (reason.Length == 0 || IsPresetBreakReason(reason))
+        if (reason.Length == 0 || IsPresetBreakReason(reason) || IsNotLoggedReason(reason))
             return;
 
         Settings.BreakReasons ??= [];

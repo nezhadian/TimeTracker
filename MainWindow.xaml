@@ -56,26 +56,32 @@
               </ItemsControl.ItemsPanel>
               <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                  <Border Width="480" Padding="20"
-                          Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                          BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                          BorderThickness="1" CornerRadius="{ThemeResource ControlCornerRadius}">
-                    <StackPanel>
-                      <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Ellipse Width="12" Height="12" VerticalAlignment="Center"
-                                 Fill="{Binding Color, Converter={StaticResource HexBrush}}"/>
-                        <TextBlock Text="{Binding ProjectName}" FontWeight="SemiBold" VerticalAlignment="Center"
+                  <Button Margin="0,0,0,0" Padding="0" BorderThickness="0" Background="Transparent"
+                          HorizontalAlignment="Center" HorizontalContentAlignment="Stretch"
+                          Command="{Binding DataContext.StartForceWorkCommand, ElementName=Root}"
+                          CommandParameter="{Binding}"
+                          AutomationProperties.Name="{Binding Phrase}">
+                    <Border Width="480" Padding="20"
+                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1" CornerRadius="{ThemeResource ControlCornerRadius}">
+                      <StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                          <Ellipse Width="12" Height="12" VerticalAlignment="Center"
+                                   Fill="{Binding Color, Converter={StaticResource HexBrush}}"/>
+                          <TextBlock Text="{Binding ProjectName}" FontWeight="SemiBold" VerticalAlignment="Center"
+                                     TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <TextBlock Text="{Binding Phrase}" Margin="0,12,0,0" FontSize="22" FontWeight="SemiBold"
                                    TextWrapping="Wrap"/>
                       </StackPanel>
-                      <TextBlock Text="{Binding Phrase}" Margin="0,12,0,0" FontSize="22" FontWeight="SemiBold"
-                                 TextWrapping="Wrap"/>
-                    </StackPanel>
-                  </Border>
+                    </Border>
+                  </Button>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
           </ScrollViewer>
-          <TextBlock Text="Add initiation phrases on the Projects tab."
+          <TextBlock Text="Turn on a project to see it here."
                      Style="{ThemeResource BodyTextBlockStyle}"
                      HorizontalAlignment="Center" VerticalAlignment="Center"
                      TextWrapping="Wrap" TextAlignment="Center" Margin="24"
@@ -673,6 +679,7 @@
                                Visibility="{Binding HasHistoryEvents, Converter={StaticResource BoolVis}}">
                     <SelectorBarItem Text="All" Tag="all" IsSelected="True"/>
                     <SelectorBarItem Text="Pauses &amp; Breaks" Tag="stops"/>
+                    <SelectorBarItem Text="Not logged" Tag="notlogged"/>
                   </SelectorBar>
 
                   <ScrollViewer x:Name="HistoryTimelineScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto"
@@ -750,6 +757,47 @@
                       </ItemsControl>
                     </StackPanel>
                   </ScrollViewer>
+
+                  <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
+                                Visibility="{Binding ShowNotLoggedLog, Converter={StaticResource BoolVis}}">
+                    <ItemsControl ItemsSource="{Binding NotLoggedEvents}" Margin="0,8,0,20">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                          <Border Margin="0,0,8,4" Padding="8,8" CornerRadius="6" Background="Transparent"
+                                  PointerEntered="LogItem_PointerEntered" PointerExited="LogItem_PointerExited">
+                            <Grid>
+                              <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="4"/>
+                                <ColumnDefinition Width="14"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                              </Grid.ColumnDefinitions>
+                              <Border Background="{Binding Color, Converter={StaticResource HexBrush}}" CornerRadius="2"/>
+                              <StackPanel Grid.Column="2">
+                                <TextBlock Text="{Binding TimeRangeText}" Style="{ThemeResource CaptionTextBlockStyle}"/>
+                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Margin="0,2,0,0"/>
+                                <TextBlock Text="{Binding Reason}" Margin="0,2,0,0"
+                                           Style="{ThemeResource CaptionTextBlockStyle}" Opacity="0.85"/>
+                              </StackPanel>
+                              <TextBlock Grid.Column="3" Text="{Binding DurationText}"
+                                         VerticalAlignment="Center" Margin="16,0,0,0"/>
+                              <Button Grid.Column="4" Content="Edit" Margin="12,0,0,0" VerticalAlignment="Center"
+                                      Command="{Binding DataContext.EditHistoryPauseCommand, ElementName=Root}"
+                                      CommandParameter="{Binding}"
+                                      ToolTipService.ToolTip="Fill in this time"
+                                      AutomationProperties.Name="Edit"/>
+                            </Grid>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </ScrollViewer>
+
+                  <TextBlock Grid.Row="1" Text="No unlogged pauses in this day's log."
+                             Style="{ThemeResource CaptionTextBlockStyle}"
+                             VerticalAlignment="Center" HorizontalAlignment="Center"
+                             Visibility="{Binding ShowEmptyNotLoggedLog, Converter={StaticResource BoolVis}}"/>
 
                   <TextBlock Grid.Row="1" Text="No pauses or breaks in this day's log."
                              Style="{ThemeResource CaptionTextBlockStyle}"
@@ -838,5 +886,29 @@
         </Grid>
       </Grid>
     </NavigationView>
+    <Grid Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
+        Visibility="{Binding IsForceWork, Converter={StaticResource BoolVis}}">
+    <Border Padding="32" HorizontalAlignment="Center" VerticalAlignment="Center" MinWidth="420"
+            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+            BorderThickness="1" CornerRadius="{ThemeResource ControlCornerRadius}">
+      <StackPanel>
+        <TextBlock Text="Focus session" Style="{ThemeResource TitleTextBlockStyle}" HorizontalAlignment="Center"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="8" Margin="0,16,0,0">
+          <Ellipse Width="12" Height="12" VerticalAlignment="Center"
+                   Fill="{Binding SelectedProject.Color, Converter={StaticResource HexBrush}}"/>
+          <TextBlock Text="{Binding SelectedProject.Name}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+        </StackPanel>
+        <Grid Width="360" Height="360" HorizontalAlignment="Center" Margin="0,28,0,0">
+          <controls:TickRing ElapsedFraction="{Binding ElapsedFraction}"/>
+          <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False">
+            <TextBlock Text="{Binding RemainingText}" FontSize="64" FontWeight="Light" HorizontalAlignment="Center"/>
+            <TextBlock Text="{Binding SessionStatus}" Style="{ThemeResource CaptionTextBlockStyle}"
+                       Height="18" HorizontalAlignment="Center"/>
+          </StackPanel>
+        </Grid>
+      </StackPanel>
+    </Border>
+    </Grid>
   </Grid>
 </Window>

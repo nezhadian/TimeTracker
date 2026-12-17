@@ -221,6 +221,7 @@ public sealed partial class MainWindow : Window
     {
         var tag = (sender.SelectedItem as SelectorBarItem)?.Tag as string;
         _viewModel.ShowStopHistory = tag == "stops";
+        _viewModel.ShowNotLoggedHistory = tag == "notlogged";
     }
 
     void EndSession_Click(object sender, RoutedEventArgs e)

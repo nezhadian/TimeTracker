@@ -69,6 +69,8 @@ public partial class MainViewModel : ObservableObject
 
     public ObservableCollection<HistoryEvent> HistoryEvents { get; } = [];
 
+    public ObservableCollection<HistoryEvent> NotLoggedEvents { get; } = [];
+
     public ObservableCollection<HistoryStopTotal> HistoryStops { get; } = [];
 
     public ObservableCollection<HistoryProjectTotal> HistoryProjects { get; } = [];
@@ -211,7 +213,18 @@ public partial class MainViewModel : ObservableObject
     private bool _showStopHistory;
 
     [ObservableProperty]
+    private bool _showNotLoggedHistory;
+
+    [ObservableProperty]
+    private bool _hasNotLoggedEvents;
+
+    [ObservableProperty]
     private bool _hasHistoryStops;
+
+    [ObservableProperty]
+    private bool _isForceWork;
+
+    DateTimeOffset _forceWorkUntil;
 
     public bool ShowFocus => !ShowHistory && !ShowLifeCalendar && !ShowProjects && !ShowDashboard;
 
@@ -235,9 +248,13 @@ public partial class MainViewModel : ObservableObject
 
     public bool ShowEmptyDayLog => ShowHistoryDay && !HasHistoryEvents;
 
-    public bool ShowAllHistoryLogs => HasHistoryEvents && !ShowStopHistory;
+    public bool ShowAllHistoryLogs => HasHistoryEvents && !ShowStopHistory && !ShowNotLoggedHistory;
 
     public bool ShowStopHistoryLogs => HasHistoryEvents && ShowStopHistory;
+
+    public bool ShowNotLoggedLog => HasHistoryEvents && ShowNotLoggedHistory;
+
+    public bool ShowEmptyNotLoggedLog => ShowNotLoggedLog && !HasNotLoggedEvents;
 
     public bool ShowStopChart => ShowStopHistoryLogs && HasHistoryStops;
 
@@ -263,6 +280,8 @@ public partial class MainViewModel : ObservableObject
     public void Tick()
     {
         var now = DateTimeOffset.Now;
+        if (IsForceWork && now >= _forceWorkUntil)
+            IsForceWork = false;
         var wasActive = IsLive;
         var wasComplete = _clock.IsSessionComplete;
         try
@@ -302,6 +321,9 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     async Task ToggleSession()
     {
+        if (IsForceWork)
+            return;
+
         var now = DateTimeOffset.Now;
         var project = SelectedProject;
         if (project is null)
@@ -333,7 +355,7 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     async Task EndSession()
     {
-        if (_promptingReason)
+        if (_promptingReason || IsForceWork)
             return;
 
         var now = DateTimeOffset.Now;
@@ -357,6 +379,9 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     async Task OpenSettings()
     {
+        if (IsForceWork)
+            return;
+
         var activeId = _clock.State.Session?.ProjectId;
         var window = new SettingsWindow(_store, firstRun: false, activeId);
         if (await window.ShowModalAsync())
@@ -462,6 +487,25 @@ public partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
+    void StartForceWork(DashboardPhraseCard? card)
+    {
+        if (IsForceWork || card is null)
+            return;
+
+        var project = _store.Settings.Projects.FirstOrDefault(item => item.Enabled && item.Id == card.ProjectId);
+        if (project is null)
+            return;
+
+        var now = DateTimeOffset.Now;
+        _clock.BeginForcedSession(project, SessionSeconds(project), now, TimeStore.NotLoggedReason);
+        ReloadProjects();
+        _forceWorkUntil = now.AddMinutes(5);
+        IsForceWork = true;
+        Refresh();
+        RefreshHistoryAfterLogChange();
+    }
+
+    [RelayCommand]
     void StartLongBreak() => StartPresetBreak(20, TimeStore.LongBreakReason);
 
     [RelayCommand]
@@ -470,6 +514,9 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     void StartOrCancelBreak()
     {
+        if (IsForceWork)
+            return;
+
         if (_clock.IsBreakActive)
         {
             _clock.CancelBreak(DateTimeOffset.Now);
@@ -488,7 +535,7 @@ public partial class MainViewModel : ObservableObject
 
     void StartPresetBreak(int minutes, string reason)
     {
-        if (_clock.IsBreakActive)
+        if (IsForceWork || _clock.IsBreakActive)
             return;
 
         ErrorText = "";
@@ -508,6 +555,12 @@ public partial class MainViewModel : ObservableObject
 
     async Task HandleProjectChangeAsync(Project value)
     {
+        if (IsForceWork)
+        {
+            RevertProject(_clock.State.Session?.ProjectId ?? value.Id);
+            return;
+        }
+
         var session = _clock.State.Session;
         if (session is null || session.ProjectId == value.Id)
             return;
@@ -598,6 +651,10 @@ public partial class MainViewModel : ObservableObject
 
     partial void OnShowStopHistoryChanged(bool value) => NotifyHistoryLogVisibility();
 
+    partial void OnShowNotLoggedHistoryChanged(bool value) => NotifyHistoryLogVisibility();
+
+    partial void OnHasNotLoggedEventsChanged(bool value) => NotifyHistoryLogVisibility();
+
     partial void OnHasHistoryStopsChanged(bool value) => NotifyHistoryLogVisibility();
 
     void NotifyHistoryLogVisibility()
@@ -607,6 +664,8 @@ public partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(ShowStopHistoryLogs));
         OnPropertyChanged(nameof(ShowStopChart));
         OnPropertyChanged(nameof(ShowEmptyStopLog));
+        OnPropertyChanged(nameof(ShowNotLoggedLog));
+        OnPropertyChanged(nameof(ShowEmptyNotLoggedLog));
     }
 
     partial void OnShowDailyOverviewChanged(bool value)
@@ -663,7 +722,7 @@ public partial class MainViewModel : ObservableObject
             return;
         }
 
-        if (_promptingReason || _completionPromptShown || DialogXamlRoot is null)
+        if (IsForceWork || _promptingReason || _completionPromptShown || DialogXamlRoot is null)
             return;
         if (!_clock.PauseNeedsReason(DateTimeOffset.Now, ThresholdSeconds))
             return;
@@ -812,6 +871,12 @@ public partial class MainViewModel : ObservableObject
         BreakRemainingText = _clock.IsBreakActive
             ? TimeMath.FormatCountdown(TimeMath.CeilSeconds(_clock.BreakRemainingSeconds(now)))
             : "";
+        if (IsForceWork)
+        {
+            CanToggleSession = false;
+            ShowResetButton = false;
+            BreakFieldsEnabled = false;
+        }
 
         UpdateRing(now, slices);
     }
@@ -1349,6 +1414,8 @@ public partial class MainViewModel : ObservableObject
     void LoadTimeline()
     {
         HistoryEvents.Clear();
+        NotLoggedEvents.Clear();
+        HasNotLoggedEvents = false;
         HistoryProjects.Clear();
         HistoryStops.Clear();
         HistoryBarItems = [];
@@ -1381,6 +1448,7 @@ public partial class MainViewModel : ObservableObject
         HistorySummaryText = view.SummaryText;
         foreach (var item in view.Events)
             HistoryEvents.Add(item);
+        SyncNotLogged();
         foreach (var project in view.Projects)
             HistoryProjects.Add(project);
         HistoryBarItems = view.BarSegments;
@@ -1496,6 +1564,29 @@ public partial class MainViewModel : ObservableObject
         }
 
         HasHistoryStops = HistoryStops.Count > 0;
+    }
+
+    void SyncNotLogged()
+    {
+        NotLoggedEvents.Clear();
+        foreach (var item in HistoryEvents.Where(item => TimeStore.IsNotLoggedReason(item.Reason)))
+            NotLoggedEvents.Add(item);
+        HasNotLoggedEvents = NotLoggedEvents.Count > 0;
+    }
+
+    void RefreshHistoryAfterLogChange()
+    {
+        var now = DateTimeOffset.Now;
+        var today = TimeMath.LocalDate(now);
+        if (_historyLogsLoaded && _store.DayExists(today))
+            _historyLogs[today] = ReadLog(today, now);
+        BumpHistory();
+        if (!ShowHistory)
+            return;
+        if (ShowHistoryWeek)
+            LoadWeekSummary();
+        else if (SelectedHistoryDay is not null)
+            LoadTimeline();
     }
 
     [RelayCommand]

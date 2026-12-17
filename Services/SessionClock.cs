@@ -169,6 +169,44 @@ public sealed class SessionClock
         Persist(now);
     }
 
+    public void BeginForcedSession(Project project, int plannedSeconds, DateTimeOffset now, string notLoggedReason)
+    {
+        CatchUp(now);
+        if (IsBreakActive)
+            CancelBreak(now);
+
+        var session = State.Session;
+        var continueSame = session is not null
+            && session.ProjectId == project.Id
+            && session.CompletedSeconds < session.PlannedSeconds;
+
+        if (session?.PauseStart is not null)
+        {
+            session.PauseReason = notLoggedReason.Trim();
+            session.ReasonCaptured = true;
+            CloseOpenPause(now);
+        }
+
+        session = State.Session;
+        if (continueSame && session is not null && session.CompletedSeconds < session.PlannedSeconds)
+        {
+            session.ProjectName = project.Name;
+            session.ProjectColor = project.Color;
+            session.PauseStart = null;
+            session.PauseKind = null;
+            session.PauseReason = null;
+            session.ReasonCaptured = false;
+            session.SliceStart ??= now;
+            Persist(now);
+            return;
+        }
+
+        if (State.Session?.SliceStart is not null)
+            CloseOpenSlice(now);
+        State.Session = null;
+        StartSession(project, plannedSeconds > 0 ? plannedSeconds : 40 * 60, now);
+    }
+
     public void RestartSessionOnProject(Project project, DateTimeOffset now)
     {
         var session = State.Session;

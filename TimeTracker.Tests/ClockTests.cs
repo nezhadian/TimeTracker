@@ -564,6 +564,50 @@ public class ClockTests : IDisposable
         Assert.Equal(5 * 60, credited.Seconds);
     }
 
+    [Fact]
+    public void Forced_work_on_the_same_project_keeps_the_session_and_logs_the_pause()
+    {
+        var start = Local(10, 0);
+        _clock.StartSession(_alpha, 40 * 60, start);
+        _clock.Pause(start.AddMinutes(2));
+
+        _clock.BeginForcedSession(_alpha, 40 * 60, start.AddMinutes(8), TimeStore.NotLoggedReason);
+
+        Assert.True(_clock.IsRunning);
+        Assert.Equal("alpha", _clock.State.Session!.ProjectId);
+        Assert.Equal(38 * 60, _clock.SessionRemainingSeconds(start.AddMinutes(8)));
+        var stop = Assert.Single(_store.LoadDay(DateOnly.FromDateTime(start.LocalDateTime)).Stops, item => !item.Open);
+        Assert.Equal(TimeStore.NotLoggedReason, stop.Reason);
+        Assert.Equal(6 * 60, stop.Seconds);
+    }
+
+    [Fact]
+    public void Forced_work_on_another_project_starts_over_and_logs_the_pause()
+    {
+        var start = Local(10, 0);
+        _clock.StartSession(_alpha, 40 * 60, start);
+        _clock.Pause(start.AddMinutes(1));
+
+        _clock.BeginForcedSession(_beta, 25 * 60, start.AddMinutes(6), TimeStore.NotLoggedReason);
+
+        Assert.True(_clock.IsRunning);
+        Assert.Equal("beta", _clock.State.Session!.ProjectId);
+        Assert.Equal(25 * 60, _clock.SessionRemainingSeconds(start.AddMinutes(6)));
+        var stop = Assert.Single(_store.LoadDay(DateOnly.FromDateTime(start.LocalDateTime)).Stops, item => !item.Open);
+        Assert.Equal(TimeStore.NotLoggedReason, stop.Reason);
+    }
+
+    [Fact]
+    public void Not_logged_is_not_offered_as_a_saved_reason()
+    {
+        _store.RememberBreakReason(TimeStore.NotLoggedReason);
+        _store.RememberBreakReason("phone");
+        _store.Settings.BreakReasons.Insert(0, TimeStore.NotLoggedReason);
+        _store.SaveSettings(_store.Settings);
+
+        Assert.Equal(["phone"], _store.ListBreakReasons());
+    }
+
     public void Dispose() => Directory.Delete(_folder, recursive: true);
 
     static DateTimeOffset Local(int hour, int minute)

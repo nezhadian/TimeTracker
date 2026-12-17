@@ -6,30 +6,29 @@ public sealed record DashboardPhraseCard(string ProjectId, string ProjectName, s
 
 public static class DashboardPhrasePicker
 {
+    public const string FallbackPhrase = "JUST DO IT";
+
     public static IReadOnlyList<DashboardPhraseCard> Pick(IEnumerable<Project> projects, Random random)
     {
         var cards = new List<DashboardPhraseCard>();
         foreach (var project in projects)
         {
-            if (!project.Enabled || project.InitiationPhrases is null)
+            if (!project.Enabled)
                 continue;
 
             var phrases = new List<string>();
-            foreach (var phrase in project.InitiationPhrases)
+            if (project.InitiationPhrases is not null)
             {
-                var trimmed = phrase?.Trim() ?? "";
-                if (trimmed.Length > 0)
-                    phrases.Add(trimmed);
+                foreach (var item in project.InitiationPhrases)
+                {
+                    var trimmed = item?.Trim() ?? "";
+                    if (trimmed.Length > 0)
+                        phrases.Add(trimmed);
+                }
             }
 
-            if (phrases.Count == 0)
-                continue;
-
-            cards.Add(new DashboardPhraseCard(
-                project.Id,
-                project.Name,
-                project.Color,
-                phrases[random.Next(phrases.Count)]));
+            var chosen = phrases.Count == 0 ? FallbackPhrase : phrases[random.Next(phrases.Count)];
+            cards.Add(new DashboardPhraseCard(project.Id, project.Name, project.Color, chosen));
         }
 
         return cards;
