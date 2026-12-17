@@ -62,7 +62,7 @@ public static class HistoryTimelineBuilder
     public static string Stamp(DayFile day)
     {
         var slices = string.Join(",", day.Slices.Select(item => $"{item.Start.UtcTicks}:{item.Open}:{item.ProjectId}"));
-        var stops = string.Join(",", day.Stops.Select(item => $"{item.Start.UtcTicks}:{item.Open}:{item.Kind}"));
+        var stops = string.Join(",", day.Stops.Select(item => $"{item.Start.UtcTicks}:{item.Open}:{item.Kind}:{item.Reason}"));
         var breaks = string.Join(",", day.Breaks.Select(item => $"{item.Start.UtcTicks}:{item.Open}"));
         return slices + "|" + stops + "|" + breaks;
     }

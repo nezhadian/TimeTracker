@@ -1499,6 +1499,76 @@ public partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
+    async Task EditHistoryPause(HistoryEvent? item)
+    {
+        if (item is not { CanEdit: true, End: DateTimeOffset end } || DialogXamlRoot is null || _promptingReason)
+            return;
+        if (SelectedHistoryDay is null)
+            return;
+
+        _promptingReason = true;
+        try
+        {
+            var seconds = TimeMath.SecondsBetween(item.Start, end);
+            var projects = _store.Settings.Projects.Where(project => project.Enabled).ToList();
+            Project? initialProject = null;
+            string? initialReason = item.HasReason ? item.Reason : null;
+            if (item.Kind == HistoryEventKind.Work)
+            {
+                initialReason = null;
+                initialProject = _store.Settings.FindProject(item.ProjectId)
+                    ?? new Project { Id = item.ProjectId, Name = item.Title, Color = item.Color };
+                if (projects.All(project => project.Id != initialProject.Id))
+                    projects.Insert(0, initialProject);
+            }
+
+            var reason = await DialogService.AskReasonAsync(
+                DialogXamlRoot,
+                endingSession: false,
+                item.Start,
+                seconds,
+                _store.ListBreakReasons(),
+                projects,
+                forgetReason: ForgetSavedBreakReason,
+                continueAt: end,
+                initialReason: initialReason,
+                initialProject: initialProject);
+            if (reason is null || reason.Parts.Count == 0)
+                return;
+
+            var remembered = false;
+            foreach (var text in ReasonsToRemember(reason))
+            {
+                _store.RememberBreakReason(text);
+                remembered = true;
+            }
+
+            if (remembered)
+                ReloadBreakReasons();
+
+            var date = SelectedHistoryDay.Date;
+            var day = _store.LoadDay(date);
+            if (!PauseHistoryEdit.TryApply(day, item.Kind, item.ProjectId, item.Start, end, reason.Parts))
+            {
+                await DialogService.ShowErrorAsync(DialogXamlRoot, "That entry is no longer in this day's log.");
+                return;
+            }
+
+            _store.SaveDay(day);
+            if (_historyLogsLoaded)
+                _historyLogs[date] = ReadLog(date, DateTimeOffset.Now);
+            BumpHistory();
+            LoadTimeline();
+            if (date == TimeMath.LocalDate(DateTimeOffset.Now))
+                Refresh();
+        }
+        finally
+        {
+            _promptingReason = false;
+        }
+    }
+
+    [RelayCommand]
     void RemoveSavedBreakReason(string? reason)
     {
         if (string.IsNullOrWhiteSpace(reason) || TimeStore.IsPresetBreakReason(reason))

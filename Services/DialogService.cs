@@ -44,7 +44,10 @@ public static class DialogService
         IReadOnlyList<string>? savedReasons = null,
         IReadOnlyList<Project>? projects = null,
         bool startNewSession = false,
-        Action<string>? forgetReason = null)
+        Action<string>? forgetReason = null,
+        DateTimeOffset? continueAt = null,
+        string? initialReason = null,
+        Project? initialProject = null)
     {
         var items = new ObservableCollection<ReasonListItem>();
         var boxes = new List<ComboBox>();
@@ -246,11 +249,29 @@ public static class DialogService
         {
             if (primaryCombo is null)
                 return;
-            ready = Build(DateTimeOffset.Now);
+            ready = Build(continueAt ?? DateTimeOffset.Now);
         }
 
         primaryCombo = CreateBox();
         primaryHost.Children.Add(primaryCombo);
+        var seededProject = initialProject is null
+            ? null
+            : items.FirstOrDefault(item => item.Project?.Id == initialProject.Id);
+        if (seededProject is not null || !string.IsNullOrWhiteSpace(initialReason))
+        {
+            var text = seededProject?.Label ?? initialReason!.Trim();
+            void WriteReason()
+            {
+                if (seededProject is not null)
+                    primaryCombo.SelectedItem = seededProject;
+                primaryCombo.Text = text;
+            }
+
+            if (primaryCombo.IsLoaded)
+                WriteReason();
+            else
+                primaryCombo.Loaded += (_, _) => WriteReason();
+        }
 
         var clock = stoppedAt.ToLocalTime().ToString("HH:mm:ss", CultureInfo.CurrentCulture);
         var duration = TimeMath.FormatShort(stoppedSeconds);
@@ -274,6 +295,17 @@ public static class DialogService
             HorizontalAlignment = HorizontalAlignment.Center,
             Margin = new Thickness(0, 6, 0, 0)
         });
+        if (continueAt is DateTimeOffset endedAt)
+        {
+            times.Children.Add(new TextBlock
+            {
+                Text = "Until " + endedAt.ToLocalTime().ToString("HH:mm:ss", CultureInfo.CurrentCulture),
+                FontSize = 13,
+                Opacity = 0.65,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(0, 2, 0, 0)
+            });
+        }
 
         var add = new Button
         {
@@ -312,15 +344,17 @@ public static class DialogService
         {
             Title = "Why did you stop?",
             Content = content,
-            PrimaryButtonText = endingSession ? "End session" : startNewSession ? "Start new session" : "Resume",
-            CloseButtonText = "Stay paused",
+            PrimaryButtonText = continueAt is not null
+                ? "Apply"
+                : endingSession ? "End session" : startNewSession ? "Start new session" : "Resume",
+            CloseButtonText = continueAt is not null ? "Cancel" : "Stay paused",
             DefaultButton = ContentDialogButton.Primary,
             XamlRoot = xamlRoot
         };
 
         dialog.PrimaryButtonClick += (_, args) =>
         {
-            ready = Build(DateTimeOffset.Now);
+            ready = Build(continueAt ?? DateTimeOffset.Now);
             if (ready is null)
                 args.Cancel = true;
         };

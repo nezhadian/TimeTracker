@@ -680,24 +680,34 @@
                     <ItemsControl ItemsSource="{Binding HistoryEvents}" Margin="0,8,0,20">
                       <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                          <Grid Margin="0,0,12,12">
-                            <Grid.ColumnDefinitions>
-                              <ColumnDefinition Width="4"/>
-                              <ColumnDefinition Width="14"/>
-                              <ColumnDefinition Width="*"/>
-                              <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <Border Background="{Binding Color, Converter={StaticResource HexBrush}}" CornerRadius="2"/>
-                            <StackPanel Grid.Column="2">
-                              <TextBlock Text="{Binding TimeRangeText}" Style="{ThemeResource CaptionTextBlockStyle}"/>
-                              <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Margin="0,2,0,0"/>
-                              <TextBlock Text="{Binding Reason}" Margin="0,2,0,0"
-                                         Style="{ThemeResource CaptionTextBlockStyle}" Opacity="0.85"
-                                         Visibility="{Binding HasReason, Converter={StaticResource BoolVis}}"/>
-                            </StackPanel>
-                            <TextBlock Grid.Column="3" Text="{Binding DurationText}"
-                                       VerticalAlignment="Center" Margin="16,0,0,0"/>
-                          </Grid>
+                          <Border Margin="0,0,8,4" Padding="8,8" CornerRadius="6" Background="Transparent"
+                                  PointerEntered="LogItem_PointerEntered" PointerExited="LogItem_PointerExited">
+                            <Grid>
+                              <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="4"/>
+                                <ColumnDefinition Width="14"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                              </Grid.ColumnDefinitions>
+                              <Border Background="{Binding Color, Converter={StaticResource HexBrush}}" CornerRadius="2"/>
+                              <StackPanel Grid.Column="2">
+                                <TextBlock Text="{Binding TimeRangeText}" Style="{ThemeResource CaptionTextBlockStyle}"/>
+                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Margin="0,2,0,0"/>
+                                <TextBlock Text="{Binding Reason}" Margin="0,2,0,0"
+                                           Style="{ThemeResource CaptionTextBlockStyle}" Opacity="0.85"
+                                           Visibility="{Binding HasReason, Converter={StaticResource BoolVis}}"/>
+                              </StackPanel>
+                              <TextBlock Grid.Column="3" Text="{Binding DurationText}"
+                                         VerticalAlignment="Center" Margin="16,0,0,0"/>
+                              <Button Grid.Column="4" Content="Edit" Margin="12,0,0,0" VerticalAlignment="Center"
+                                      Command="{Binding DataContext.EditHistoryPauseCommand, ElementName=Root}"
+                                      CommandParameter="{Binding}"
+                                      Visibility="{Binding CanEdit, Converter={StaticResource BoolVis}}"
+                                      ToolTipService.ToolTip="Edit this time"
+                                      AutomationProperties.Name="Edit"/>
+                            </Grid>
+                          </Border>
                         </DataTemplate>
                       </ItemsControl.ItemTemplate>
                     </ItemsControl>
@@ -711,27 +721,30 @@
                       <ItemsControl ItemsSource="{Binding HistoryStops}">
                         <ItemsControl.ItemTemplate>
                           <DataTemplate>
-                            <Grid Margin="0,0,12,16">
-                              <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                              </Grid.RowDefinitions>
-                              <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                              </Grid.ColumnDefinitions>
-                              <TextBlock Text="{Binding Label}" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                              <TextBlock Grid.Column="1" Text="{Binding DurationText}"
-                                         VerticalAlignment="Center" Margin="16,0,0,0"/>
-                              <TextBlock Grid.Row="1" Grid.ColumnSpan="2"
-                                         Text="{Binding Detail}" Margin="0,2,0,0"
-                                         Style="{ThemeResource CaptionTextBlockStyle}" Opacity="0.85"
-                                         Visibility="{Binding HasDetail, Converter={StaticResource BoolVis}}"/>
-                              <controls:ShareBar Grid.Row="2" Grid.ColumnSpan="2" Height="10" Margin="0,8,0,0"
-                                                 Share="{Binding Share}"
-                                                 Fill="{Binding Color, Converter={StaticResource HexBrush}}"/>
-                            </Grid>
+                            <Border Margin="0,0,8,8" Padding="8,8" CornerRadius="6" Background="Transparent"
+                                    PointerEntered="LogItem_PointerEntered" PointerExited="LogItem_PointerExited">
+                              <Grid>
+                                <Grid.RowDefinitions>
+                                  <RowDefinition Height="Auto"/>
+                                  <RowDefinition Height="Auto"/>
+                                  <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <Grid.ColumnDefinitions>
+                                  <ColumnDefinition Width="*"/>
+                                  <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{Binding Label}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                <TextBlock Grid.Column="1" Text="{Binding DurationText}"
+                                           VerticalAlignment="Center" Margin="16,0,0,0"/>
+                                <TextBlock Grid.Row="1" Grid.ColumnSpan="2"
+                                           Text="{Binding Detail}" Margin="0,2,0,0"
+                                           Style="{ThemeResource CaptionTextBlockStyle}" Opacity="0.85"
+                                           Visibility="{Binding HasDetail, Converter={StaticResource BoolVis}}"/>
+                                <controls:ShareBar Grid.Row="2" Grid.ColumnSpan="2" Height="10" Margin="0,8,0,0"
+                                                   Share="{Binding Share}"
+                                                   Fill="{Binding Color, Converter={StaticResource HexBrush}}"/>
+                              </Grid>
+                            </Border>
                           </DataTemplate>
                         </ItemsControl.ItemTemplate>
                       </ItemsControl>

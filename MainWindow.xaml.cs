@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
@@ -199,6 +200,22 @@ public sealed partial class MainWindow : Window
         if (++_historyScrollAttempts > 45)
             StopHistoryScroll();
     }
+
+    void LogItem_PointerEntered(object sender, PointerRoutedEventArgs e)
+    {
+        if (sender is Border border)
+            border.Background = HoverBrush();
+    }
+
+    void LogItem_PointerExited(object sender, PointerRoutedEventArgs e)
+    {
+        if (sender is Border border)
+            border.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+    }
+
+    static Brush HoverBrush()
+        => Application.Current.Resources["SubtleFillColorSecondaryBrush"] as Brush
+           ?? new SolidColorBrush(Microsoft.UI.Colors.Transparent);
 
     void HistoryLogTabs_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {

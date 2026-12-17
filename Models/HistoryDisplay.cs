@@ -20,6 +20,7 @@ public sealed partial class HistoryEvent : ObservableObject
     public bool Open { get; init; }
     public bool HasReason => !string.IsNullOrWhiteSpace(Reason);
     public bool IsWork => Kind == HistoryEventKind.Work;
+    public bool CanEdit => !Open && End is not null;
 
     [ObservableProperty]
     private DateTimeOffset? _end;
