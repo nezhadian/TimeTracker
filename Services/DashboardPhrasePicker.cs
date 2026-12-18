@@ -116,7 +116,7 @@ public static class DashboardPhrasePicker
         var map = new Dictionary<string, string>();
         foreach (var task in tasks.OrderBy(item => item.Order).ThenBy(item => item.Id, StringComparer.Ordinal))
         {
-            if (!task.IsImportant || string.IsNullOrEmpty(task.ProjectId))
+            if (!task.IsImportant || task.IsCompleted || string.IsNullOrEmpty(task.ProjectId))
                 continue;
 
             var title = task.Title?.Trim() ?? "";

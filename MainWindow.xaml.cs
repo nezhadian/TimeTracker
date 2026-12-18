@@ -327,6 +327,12 @@ public sealed partial class MainWindow : Window
             _viewModel.CommitTaskStar(task.Id, button.IsChecked == true);
     }
 
+    void TaskComplete_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is CheckBox { DataContext: TaskEdit task } box)
+            _viewModel.CommitTaskCompleted(task.Id, box.IsChecked == true);
+    }
+
     void TaskTitle_KeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (e.Key != VirtualKey.Enter || sender is not TextBox { DataContext: TaskEdit task } box)

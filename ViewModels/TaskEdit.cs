@@ -15,6 +15,9 @@ public partial class TaskEdit : ObservableObject
     [ObservableProperty]
     private bool _isImportant;
 
+    [ObservableProperty]
+    private bool _isCompleted;
+
     public int Order { get; set; }
 
     public static TaskEdit From(ProjectTask task) => new()
@@ -23,6 +26,7 @@ public partial class TaskEdit : ObservableObject
         ProjectId = task.ProjectId,
         Title = task.Title,
         IsImportant = task.IsImportant,
+        IsCompleted = task.IsCompleted,
         Order = task.Order
     };
 }

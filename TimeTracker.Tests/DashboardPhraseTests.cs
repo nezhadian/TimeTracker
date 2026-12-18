@@ -418,6 +418,7 @@ public class DashboardPhraseTests
                 ProjectId = "p1",
                 Title = "  Write the spec  ",
                 IsImportant = true,
+                IsCompleted = true,
                 Order = 2
             });
 
@@ -425,6 +426,7 @@ public class DashboardPhraseTests
             Assert.True(File.Exists(path));
             var json = File.ReadAllText(path);
             Assert.Contains("\"isImportant\": true", json, StringComparison.Ordinal);
+            Assert.Contains("\"isCompleted\": true", json, StringComparison.Ordinal);
 
             File.WriteAllText(Path.Combine(folder, "tasks", "broken.json"), "{");
 
@@ -435,6 +437,7 @@ public class DashboardPhraseTests
             Assert.Equal("p1", task.ProjectId);
             Assert.Equal("Write the spec", task.Title);
             Assert.True(task.IsImportant);
+            Assert.True(task.IsCompleted);
             Assert.Equal(2, task.Order);
         }
         finally
@@ -487,9 +490,42 @@ public class DashboardPhraseTests
         var titles = DashboardPhrasePicker.FirstImportantTitles(tasks);
         Assert.Equal("First", Assert.Single(titles).Value);
 
+        var completedFirst = DashboardPhrasePicker.FirstImportantTitles(
+        [
+            new ProjectTask { Id = "done", ProjectId = "a", Title = "Done", IsImportant = true, IsCompleted = true, Order = 0 },
+            tasks[1]
+        ]);
+        Assert.Equal("First", Assert.Single(completedFirst).Value);
+
         var project = Project("a", "A", enabled: true, "Phrase");
         var card = Assert.Single(DashboardPhrasePicker.Pick([project], new SequenceRandom(0), importantTitles: titles));
         Assert.Equal("First", card.Phrase);
+    }
+
+    [Fact]
+    public void Pick_hides_an_off_day_project_when_its_important_task_is_completed()
+    {
+        var friday = new DateOnly(2026, 12, 18);
+        var project = Project("a", "A", enabled: true, "Phrase");
+        project.ActiveDays = ProjectActiveDays.Custom;
+        project.CustomWeekdays = [(int)DayOfWeek.Monday];
+        var tasks = new[]
+        {
+            new ProjectTask { Id = "done", ProjectId = "a", Title = "Done", IsImportant = true, IsCompleted = true, Order = 1 },
+            new ProjectTask { Id = "open", ProjectId = "a", Title = "Still open", IsImportant = true, Order = 2 }
+        };
+
+        var open = DashboardPhrasePicker.FirstImportantTitles(tasks);
+        Assert.Equal("Still open", Assert.Single(DashboardPhrasePicker.Pick(
+            [project], new Random(1), friday, hour: 10, importantTitles: open)).Phrase);
+
+        tasks[1].IsCompleted = true;
+        Assert.Empty(DashboardPhrasePicker.Pick(
+            [project],
+            new Random(1),
+            friday,
+            hour: 10,
+            importantTitles: DashboardPhrasePicker.FirstImportantTitles(tasks)));
     }
 
     [Fact]

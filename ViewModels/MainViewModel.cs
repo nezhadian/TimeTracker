@@ -1005,6 +1005,20 @@ public partial class MainViewModel : ObservableObject
         NoteTaskDashboardChange();
     }
 
+    public void CommitTaskCompleted(string id, bool completed)
+    {
+        var task = _tasks.FirstOrDefault(item => item.Id == id);
+        if (task is null || task.IsCompleted == completed)
+            return;
+
+        task.IsCompleted = completed;
+        _store.SaveTask(task);
+        var row = TaskRows.FirstOrDefault(item => item.Id == id);
+        if (row is not null && row.IsCompleted != completed)
+            row.IsCompleted = completed;
+        NoteTaskDashboardChange();
+    }
+
     [RelayCommand]
     void RemoveTask(TaskEdit? row)
     {
