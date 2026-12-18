@@ -193,6 +193,74 @@ public sealed class TimeStore
         return true;
     }
 
+    public JournalEntry LoadJournal(DateOnly date)
+    {
+        if (!HasDataFolder || !File.Exists(JournalPath(date)))
+            return new JournalEntry(date, "", "");
+
+        string text;
+        lock (IoLock)
+            text = File.ReadAllText(JournalPath(date));
+        var (title, body) = JournalText.Parse(text);
+        return new JournalEntry(date, title, body);
+    }
+
+    public void SaveJournal(DateOnly date, string title, string body)
+    {
+        if (!JournalText.HasWriting(title, body))
+        {
+            DeleteJournal(date);
+            return;
+        }
+
+        AtomicWrite(JournalPath(date), JournalText.Compose(title, body));
+    }
+
+    public void DeleteJournal(DateOnly date)
+    {
+        if (!HasDataFolder)
+            return;
+
+        var path = JournalPath(date);
+        lock (IoLock)
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+    }
+
+    public IReadOnlyList<JournalEntry> ListJournals()
+    {
+        if (!HasDataFolder)
+            return [];
+
+        var dir = JournalDirectory;
+        if (!Directory.Exists(dir))
+            return [];
+
+        var entries = new List<JournalEntry>();
+        foreach (var file in Directory.EnumerateFiles(dir, "*.md").ToList())
+        {
+            var name = Path.GetFileNameWithoutExtension(file);
+            if (!DateOnly.TryParseExact(name, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var date))
+                continue;
+
+            string text;
+            lock (IoLock)
+            {
+                if (!File.Exists(file))
+                    continue;
+                text = File.ReadAllText(file);
+            }
+
+            var (title, body) = JournalText.Parse(text);
+            entries.Add(new JournalEntry(date, title, body));
+        }
+
+        entries.Sort((left, right) => right.Date.CompareTo(left.Date));
+        return entries;
+    }
+
     public int CountDays()
     {
         var dir = DaysDirectory;
@@ -292,10 +360,13 @@ public sealed class TimeStore
     string StatePath => Path.Combine(RequireFolder(), "state.json");
     string DaysDirectory => Path.Combine(RequireFolder(), "days");
     string TasksDirectory => Path.Combine(RequireFolder(), "tasks");
+    string JournalDirectory => Path.Combine(RequireFolder(), "journal");
 
     string DayPath(DateOnly date) => Path.Combine(DaysDirectory, date.ToString("yyyy-MM-dd") + ".json");
 
     string TaskPath(string id) => Path.Combine(TasksDirectory, id + ".json");
+
+    string JournalPath(DateOnly date) => Path.Combine(JournalDirectory, date.ToString("yyyy-MM-dd") + ".md");
 
     string RequireFolder()
     {

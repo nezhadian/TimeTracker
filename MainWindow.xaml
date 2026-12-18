@@ -42,6 +42,11 @@
             <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE81C;"/>
           </NavigationViewItem.Icon>
         </NavigationViewItem>
+        <NavigationViewItem Content="Journal" Tag="journal">
+          <NavigationViewItem.Icon>
+            <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE82D;"/>
+          </NavigationViewItem.Icon>
+        </NavigationViewItem>
         <NavigationViewItem Content="Life calendar" Tag="life">
           <NavigationViewItem.Icon>
             <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE787;"/>
@@ -1014,6 +1019,103 @@
                 </Grid>
               </Grid>
             </Grid>
+          </Border>
+        </Grid>
+
+        <Grid Margin="16,12,20,16" Visibility="{Binding ShowJournal, Converter={StaticResource BoolVis}}">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="*"/>
+          </Grid.ColumnDefinitions>
+
+          <Grid Margin="0,0,24,0" MinWidth="180">
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto"/>
+              <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <TextBlock Text="Journal" Style="{ThemeResource TitleTextBlockStyle}" Margin="4,0,4,12"/>
+            <ListView Grid.Row="1" ItemsSource="{Binding JournalEntries}"
+                      SelectedItem="{Binding SelectedJournalEntry, Mode=TwoWay}"
+                      SelectionMode="Single">
+              <ListView.ItemContainerStyle>
+                <Style TargetType="ListViewItem">
+                  <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                </Style>
+              </ListView.ItemContainerStyle>
+              <ListView.ItemTemplate>
+                <DataTemplate>
+                  <StackPanel Margin="0,2">
+                    <TextBlock Text="{Binding DisplayTitle}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding DateText}" FontSize="11" Opacity="0.7" Margin="0,2,0,0"/>
+                  </StackPanel>
+                </DataTemplate>
+              </ListView.ItemTemplate>
+            </ListView>
+          </Grid>
+
+          <Border Grid.Column="1"
+                  BorderBrush="#D4D4D4"
+                  BorderThickness="1"
+                  CornerRadius="4">
+          <Grid>
+            <Grid.Resources>
+              <ResourceDictionary>
+                <ResourceDictionary.ThemeDictionaries>
+                  <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="TextControlBackground" Color="Transparent"/>
+                    <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent"/>
+                    <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent"/>
+                    <SolidColorBrush x:Key="TextControlBorderBrush" Color="Transparent"/>
+                    <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="Transparent"/>
+                    <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent"/>
+                  </ResourceDictionary>
+                  <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="TextControlBackground" Color="Transparent"/>
+                    <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent"/>
+                    <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent"/>
+                    <SolidColorBrush x:Key="TextControlBorderBrush" Color="Transparent"/>
+                    <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="Transparent"/>
+                    <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent"/>
+                  </ResourceDictionary>
+                  <ResourceDictionary x:Key="HighContrast">
+                    <SolidColorBrush x:Key="TextControlBackground" Color="Transparent"/>
+                    <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent"/>
+                    <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent"/>
+                    <SolidColorBrush x:Key="TextControlBorderBrush" Color="Transparent"/>
+                    <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="Transparent"/>
+                    <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent"/>
+                  </ResourceDictionary>
+                </ResourceDictionary.ThemeDictionaries>
+                <Style x:Key="NotepadBox" TargetType="TextBox">
+                  <Setter Property="Background" Value="Transparent"/>
+                  <Setter Property="BorderBrush" Value="Transparent"/>
+                  <Setter Property="BorderThickness" Value="0"/>
+                  <Setter Property="Padding" Value="0,4"/>
+                  <Setter Property="UseSystemFocusVisuals" Value="False"/>
+                </Style>
+              </ResourceDictionary>
+            </Grid.Resources>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto"/>
+              <RowDefinition Height="Auto"/>
+              <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <TextBox Style="{StaticResource NotepadBox}"
+                     Margin="12,8"
+                     Text="{Binding JournalTitle, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                     PlaceholderText="Title" FontSize="28" FontWeight="SemiBold"/>
+            <Rectangle Grid.Row="1" Height="1" Fill="#D4D4D4" HorizontalAlignment="Stretch"/>
+            <TextBox Grid.Row="2" Margin="12,8"
+                     Style="{StaticResource NotepadBox}"
+                     AcceptsReturn="True"
+                     TextWrapping="Wrap"
+                     FontSize="16"
+                     Text="{Binding JournalBody, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                     HorizontalAlignment="Stretch"
+                     VerticalAlignment="Stretch"
+                     VerticalContentAlignment="Top"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto"/>
+          </Grid>
           </Border>
         </Grid>
 

@@ -43,9 +43,18 @@ public partial class MainViewModel : ObservableObject
 
     public ObservableCollection<TaskEdit> TaskRows { get; } = [];
 
+    public ObservableCollection<JournalListItem> JournalEntries { get; } = [];
+
     readonly List<ProjectTask> _tasks = [];
     int _taskLoad;
     bool _keepDashboardPhrases;
+    DateOnly _journalToday;
+    DateOnly _journalDate;
+    string _savedJournalTitle = "";
+    string _savedJournalBody = "";
+    bool _journalDirty;
+    int _journalLoad;
+    Microsoft.UI.Dispatching.DispatcherQueueTimer? _journalSaveTimer;
 
     public XamlRoot? DialogXamlRoot { get; set; }
 
@@ -186,6 +195,18 @@ public partial class MainViewModel : ObservableObject
     private string _newTaskTitle = "";
 
     [ObservableProperty]
+    private bool _showJournal;
+
+    [ObservableProperty]
+    private JournalListItem? _selectedJournalEntry;
+
+    [ObservableProperty]
+    private string _journalTitle = "";
+
+    [ObservableProperty]
+    private string _journalBody = "";
+
+    [ObservableProperty]
     private bool _hasDashboardCards;
 
     [ObservableProperty]
@@ -248,7 +269,7 @@ public partial class MainViewModel : ObservableObject
     bool _yesterdayLoaded;
     readonly HashSet<string> _workedYesterday = [];
 
-    public bool ShowFocus => !ShowHistory && !ShowLifeCalendar && !ShowProjects && !ShowDashboard && !ShowTasks;
+    public bool ShowFocus => !ShowHistory && !ShowLifeCalendar && !ShowProjects && !ShowDashboard && !ShowTasks && !ShowJournal;
 
     public bool HasSelectedTaskProject => SelectedTaskProject is not null;
 
@@ -325,6 +346,8 @@ public partial class MainViewModel : ObservableObject
         StartAlarmIfDue();
         Refresh();
         RefreshHistoryLive(now);
+        if (ShowJournal && TimeMath.LocalDate(now) != _journalToday)
+            LoadJournalPage();
         RefreshLifeCalendarLive(now);
         _ = PromptIfSessionCompletedAsync();
     }
@@ -466,6 +489,7 @@ public partial class MainViewModel : ObservableObject
         var life = tag == "life";
         var projects = tag == "projects";
         var tasks = tag == "tasks";
+        var journal = tag == "journal";
 
         if (dashboard)
             ShowDashboard = true;
@@ -477,6 +501,8 @@ public partial class MainViewModel : ObservableObject
             ShowProjects = true;
         if (tasks)
             ShowTasks = true;
+        if (journal)
+            ShowJournal = true;
 
         if (!history)
             ShowHistory = false;
@@ -488,6 +514,8 @@ public partial class MainViewModel : ObservableObject
             ShowDashboard = false;
         if (!tasks)
             ShowTasks = false;
+        if (!journal)
+            ShowJournal = false;
     }
 
     void ApplySavedSettings()
@@ -507,6 +535,8 @@ public partial class MainViewModel : ObservableObject
         }
         if (ShowLifeCalendar)
             LoadLifeCalendar();
+        if (ShowJournal)
+            LoadJournalPage();
     }
 
     public void RefreshDashboard() => SyncDashboard(TodaySlices(DateTimeOffset.Now), reshuffle: true);
@@ -650,6 +680,36 @@ public partial class MainViewModel : ObservableObject
         if (value)
             LoadTasks();
     }
+
+    partial void OnShowJournalChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ShowFocus));
+        if (value)
+            LoadJournalPage();
+        else
+            FlushJournal();
+    }
+
+    partial void OnSelectedJournalEntryChanged(JournalListItem? value)
+    {
+        if (_journalLoad > 0 || value is null || value.Date == _journalDate)
+            return;
+        OpenJournal(value.Date);
+    }
+
+    partial void OnJournalTitleChanged(string value)
+    {
+        var clean = value.Replace("\r", "").Replace("\n", "");
+        if (clean != value)
+        {
+            JournalTitle = clean;
+            return;
+        }
+
+        NoteJournalEdit();
+    }
+
+    partial void OnJournalBodyChanged(string value) => NoteJournalEdit();
 
     partial void OnSelectedTaskProjectChanged(Project? value)
     {
@@ -2035,6 +2095,166 @@ public partial class MainViewModel : ObservableObject
             _store.Settings.Projects,
             day.Totals.ProjectGoals ?? [],
             ThresholdSeconds);
+    }
+
+    void LoadJournalPage()
+    {
+        FlushJournal();
+        _journalToday = TimeMath.LocalDate(DateTimeOffset.Now);
+        var saved = _store.ListJournals();
+        JournalEntries.Clear();
+        var today = saved.FirstOrDefault(entry => entry.Date == _journalToday && entry.HasWriting);
+        JournalEntries.Add(new JournalListItem(_journalToday, pinnedToday: true) { Title = today?.Title ?? "" });
+        foreach (var entry in saved)
+        {
+            if (!entry.HasWriting || entry.Date == _journalToday)
+                continue;
+            JournalEntries.Add(new JournalListItem(entry.Date) { Title = entry.Title });
+        }
+
+        if (_journalDate == default)
+            _journalDate = _journalToday;
+        ReadJournal(_journalDate);
+        SelectJournalItem(_journalDate);
+    }
+
+    void OpenJournal(DateOnly date)
+    {
+        if (date == _journalDate)
+            return;
+
+        FlushJournal();
+        ReadJournal(date);
+        SelectJournalItem(date);
+    }
+
+    void ReadJournal(DateOnly date)
+    {
+        _journalLoad++;
+        try
+        {
+            _journalDate = date;
+            var entry = _store.HasDataFolder ? _store.LoadJournal(date) : new JournalEntry(date, "", "");
+            _savedJournalTitle = entry.Title;
+            _savedJournalBody = entry.Body;
+            _journalDirty = false;
+            JournalTitle = entry.Title;
+            JournalBody = entry.Body;
+        }
+        finally
+        {
+            _journalLoad--;
+        }
+    }
+
+    void NoteJournalEdit()
+    {
+        if (_journalLoad > 0 || _journalDate == default)
+            return;
+
+        _journalDirty = JournalTitle != _savedJournalTitle || JournalBody != _savedJournalBody;
+        var writing = JournalText.HasWriting(JournalTitle, JournalBody);
+        var item = FindJournalItem(_journalDate);
+        if (writing)
+        {
+            if (item is null)
+            {
+                item = new JournalListItem(_journalDate) { Title = JournalTitle };
+                var index = JournalEntries.Count > 0 && JournalEntries[0].IsPinnedToday ? 1 : 0;
+                while (index < JournalEntries.Count && JournalEntries[index].Date > _journalDate)
+                    index++;
+                JournalEntries.Insert(index, item);
+                SelectJournalItem(_journalDate);
+            }
+            else
+                item.Title = JournalTitle;
+        }
+        else if (item is not null)
+        {
+            if (item.IsPinnedToday)
+                item.Title = "";
+            else
+            {
+                JournalEntries.Remove(item);
+                if (ReferenceEquals(SelectedJournalEntry, item))
+                {
+                    _journalLoad++;
+                    try
+                    {
+                        SelectedJournalEntry = null;
+                    }
+                    finally
+                    {
+                        _journalLoad--;
+                    }
+                }
+            }
+        }
+
+        if (_journalDirty)
+            ScheduleJournalSave();
+        else
+            _journalSaveTimer?.Stop();
+    }
+
+    void ScheduleJournalSave()
+    {
+        var queue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+        if (queue is null)
+        {
+            FlushJournal();
+            return;
+        }
+
+        _journalSaveTimer ??= queue.CreateTimer();
+        _journalSaveTimer.Interval = TimeSpan.FromMilliseconds(400);
+        _journalSaveTimer.IsRepeating = false;
+        _journalSaveTimer.Tick -= OnJournalSaveTick;
+        _journalSaveTimer.Tick += OnJournalSaveTick;
+        _journalSaveTimer.Start();
+    }
+
+    void OnJournalSaveTick(Microsoft.UI.Dispatching.DispatcherQueueTimer sender, object args)
+    {
+        _ = sender;
+        _ = args;
+        FlushJournal();
+    }
+
+    public void FlushJournal()
+    {
+        _journalSaveTimer?.Stop();
+        if (!_journalDirty || _journalDate == default || !_store.HasDataFolder)
+            return;
+
+        _store.SaveJournal(_journalDate, JournalTitle, JournalBody);
+        _savedJournalTitle = JournalTitle;
+        _savedJournalBody = JournalBody;
+        _journalDirty = false;
+    }
+
+    JournalListItem? FindJournalItem(DateOnly date)
+    {
+        if (date == _journalToday)
+            return JournalEntries.FirstOrDefault(item => item.IsPinnedToday);
+        return JournalEntries.FirstOrDefault(item => !item.IsPinnedToday && item.Date == date);
+    }
+
+    void SelectJournalItem(DateOnly date)
+    {
+        var item = FindJournalItem(date);
+        if (ReferenceEquals(SelectedJournalEntry, item))
+            return;
+
+        _journalLoad++;
+        try
+        {
+            SelectedJournalEntry = item;
+        }
+        finally
+        {
+            _journalLoad--;
+        }
     }
 
     bool IsLive => _clock.State.Session is not null || _clock.State.Break is not null;

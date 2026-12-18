@@ -55,6 +55,7 @@ public sealed partial class MainWindow : Window
         {
             if (_viewModel.ShowProjects)
                 _viewModel.SaveProjectDrafts();
+            _viewModel.FlushJournal();
             _timer.Stop();
             _viewModel.Flush();
         };
