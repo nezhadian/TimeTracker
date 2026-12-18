@@ -42,7 +42,8 @@ public static class DashboardPhrasePicker
         IReadOnlySet<string>? workedYesterday = null,
         IReadOnlyDictionary<string, string>? keepPhrases = null,
         int? hour = null,
-        IReadOnlyDictionary<string, string>? importantTitles = null)
+        IReadOnlyDictionary<string, string>? importantTitles = null,
+        int accuracySeconds = 0)
     {
         var date = today ?? DateOnly.FromDateTime(DateTime.Today);
         var clockHour = hour ?? DateTime.Now.Hour;
@@ -67,7 +68,7 @@ public static class DashboardPhrasePicker
                     continue;
             }
 
-            if (ProjectSchedule.ReachedDailyGoal(project, worked))
+            if (ProjectSchedule.ReachedDailyGoal(project, worked, accuracySeconds))
                 continue;
 
             ranked.Add((project, order, title));

@@ -458,8 +458,8 @@
                   <TextBox Width="160" HorizontalAlignment="Left"
                            Text="{Binding SelectedProjectEdit.GoalText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                            PlaceholderText="Empty for none"
-                           ToolTipService.ToolTip="Daily goal in hours, or empty"/>
-                  <TextBlock Text="Leave this empty to count the project only against the daily goal."
+                           ToolTipService.ToolTip="Daily goal in hours, 0, or empty"/>
+                  <TextBlock Text="Leave this empty to count the project only against the daily goal. Set it to 0 to drop the project from suggestions once today's work passes the time accuracy."
                              Style="{ThemeResource CaptionTextBlockStyle}" TextWrapping="Wrap"/>
 
                   <CheckBox Content="On" MinWidth="0"

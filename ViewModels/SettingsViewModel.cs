@@ -270,9 +270,9 @@ public partial class SettingsViewModel : ObservableObject
             double? goal = null;
             if (!string.IsNullOrWhiteSpace(row.GoalText))
             {
-                if (!TryParseHours(row.GoalText, out var projectGoal) || projectGoal <= 0 || projectGoal > 24)
+                if (!TryParseHours(row.GoalText, out var projectGoal) || projectGoal < 0 || projectGoal > 24)
                 {
-                    ErrorText = $"The daily goal for {name} needs to be empty, or hours greater than 0.";
+                    ErrorText = $"The daily goal for {name} needs to be empty, or hours from 0 to 24.";
                     return false;
                 }
 

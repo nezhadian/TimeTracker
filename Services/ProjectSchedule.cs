@@ -59,10 +59,13 @@ public static class ProjectSchedule
         };
     }
 
-    public static bool ReachedDailyGoal(Project project, long workedSeconds)
+    public static bool ReachedDailyGoal(Project project, long workedSeconds, int accuracySeconds = 0)
     {
-        if (project.DailyGoalHours is not double hours || hours <= 0)
+        if (project.DailyGoalHours is not double hours || hours < 0)
             return false;
+
+        if (hours == 0)
+            return workedSeconds > Math.Max(0, accuracySeconds);
 
         var goal = (long)Math.Round(hours * 3600d, MidpointRounding.AwayFromZero);
         return goal > 0 && workedSeconds >= goal;

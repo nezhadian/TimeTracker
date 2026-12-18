@@ -1172,7 +1172,8 @@ public partial class MainViewModel : ObservableObject
             WorkedYesterday(today),
             keep,
             DateTimeOffset.Now.Hour,
-            DashboardPhrasePicker.FirstImportantTitles(_tasks));
+            DashboardPhrasePicker.FirstImportantTitles(_tasks),
+            ThresholdSeconds);
         if (!reshuffle && SameDashboard(picked))
             return;
 

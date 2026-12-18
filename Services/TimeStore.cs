@@ -450,7 +450,7 @@ public sealed class TimeStore
             project.Color = color;
             if (project.SessionLengthMinutes < 1)
                 project.SessionLengthMinutes = settings.SessionLengthMinutes > 0 ? settings.SessionLengthMinutes : 40;
-            if (project.DailyGoalHours is <= 0)
+            if (project.DailyGoalHours is < 0)
                 project.DailyGoalHours = null;
             if (project.StartHour is < 0 or > 24)
                 project.StartHour = 0;

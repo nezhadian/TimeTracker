@@ -138,6 +138,30 @@ public class DashboardPhraseTests
     }
 
     [Fact]
+    public void A_zero_project_goal_stays_zero()
+    {
+        var folder = TempFolder();
+        try
+        {
+            var store = new TimeStore();
+            store.UseFolder(folder, TrackerSettings.CreateDefault(), rememberPath: false);
+            var settings = new SettingsViewModel(store, firstRun: false, activeProjectId: null);
+            settings.Projects[0].GoalText = "0";
+
+            Assert.True(settings.TrySaveProjects());
+            Assert.Equal(0, store.Settings.Projects[0].DailyGoalHours);
+
+            var reloaded = new TimeStore();
+            reloaded.UseFolder(folder, TrackerSettings.CreateDefault(), rememberPath: false);
+            Assert.Equal(0, reloaded.Settings.Projects[0].DailyGoalHours);
+        }
+        finally
+        {
+            Delete(folder);
+        }
+    }
+
+    [Fact]
     public void Pick_skips_disabled_projects_and_uses_the_fallback_phrase()
     {
         var cards = DashboardPhrasePicker.Pick(
@@ -528,6 +552,35 @@ public class DashboardPhraseTests
 
         Assert.Empty(DashboardPhrasePicker.Pick([project], new Random(1), friday, hour: 7, importantTitles: titles));
         Assert.Equal("Write", Assert.Single(DashboardPhrasePicker.Pick([project], new Random(1), friday, hour: 8, importantTitles: titles)).Phrase);
+    }
+
+    [Fact]
+    public void Pick_hides_a_zero_goal_once_work_passes_the_time_accuracy()
+    {
+        var date = new DateOnly(2026, 12, 18);
+        var project = Project("a", "A", enabled: true, "Phrase");
+        project.DailyGoalHours = 0;
+        var titles = new Dictionary<string, string> { ["a"] = "Write" };
+
+        var atAccuracy = DashboardPhrasePicker.Pick(
+            [project],
+            new Random(1),
+            date,
+            new Dictionary<string, long> { ["a"] = 180 },
+            hour: 10,
+            importantTitles: titles,
+            accuracySeconds: 180);
+        Assert.Equal("Write", Assert.Single(atAccuracy).Phrase);
+
+        var pastAccuracy = DashboardPhrasePicker.Pick(
+            [project],
+            new Random(1),
+            date,
+            new Dictionary<string, long> { ["a"] = 181 },
+            hour: 10,
+            importantTitles: titles,
+            accuracySeconds: 180);
+        Assert.Empty(pastAccuracy);
     }
 
     [Fact]
