@@ -20,7 +20,6 @@ public sealed partial class HistoryYearView : UserControl
     const double Gap = 4;
     const double PitchX = TileWidth + Gap;
     const double PitchY = TileHeight + Gap;
-    const double HeaderHeight = 22;
     const double MonthJoin = 8;
     const double TilesX = MonthWidth + NameWidth;
 
@@ -110,35 +109,20 @@ public sealed partial class HistoryYearView : UserControl
         }
 
         var width = TilesX + 7 * PitchX;
-        var weekHeader = Text("Week", 11, FontWeights.Normal, Ink());
-        weekHeader.Width = NameWidth - 8;
-        weekHeader.TextAlignment = TextAlignment.Right;
-        weekHeader.Opacity = 0.7;
-        Place(weekHeader, MonthWidth, 0);
-
-        for (var column = 0; column < year.WeekdayHeaders.Count && column < 7; column++)
-        {
-            var header = Text(year.WeekdayHeaders[column], 11, FontWeights.Normal, Ink());
-            header.Width = TileWidth;
-            header.TextAlignment = TextAlignment.Center;
-            header.Opacity = 0.7;
-            Place(header, TilesX + column * PitchX, 0);
-        }
-
         var tops = WeekTops(year);
         for (var index = 0; index < year.Weeks.Count; index++)
             DrawWeek(year.Weeks[index], tops[index]);
         DrawMonthLabels(year, tops);
 
         Width = width;
-        Height = year.Weeks.Count == 0 ? HeaderHeight : WeekBottom(year, tops);
+        Height = year.Weeks.Count == 0 ? 0 : WeekBottom(year, tops);
         Ready?.Invoke(this, EventArgs.Empty);
     }
 
     double[] WeekTops(HistoryCalendarYear year)
     {
         var tops = new double[year.Weeks.Count];
-        var y = HeaderHeight;
+        var y = 0d;
         for (var index = 0; index < year.Weeks.Count; index++)
         {
             if (StartsCleanMonth(year, index))
@@ -154,7 +138,7 @@ public sealed partial class HistoryYearView : UserControl
     double WeekBottom(HistoryCalendarYear year, double[] tops)
     {
         if (year.Weeks.Count == 0)
-            return HeaderHeight;
+            return 0;
         var last = year.Weeks.Count - 1;
         var join = SplitMonth(year.Weeks[last]) is null ? 0 : MonthJoin;
         return tops[last] + TileHeight + join + Gap;
