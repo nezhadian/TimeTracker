@@ -11,7 +11,7 @@ namespace TimeTracker.ViewModels;
 public partial class PhraseEdit : ObservableObject
 {
     [ObservableProperty]
-    private string _text = "";
+    public partial string Text { get; set; } = "";
 }
 
 public partial class ProjectEdit : ObservableObject
@@ -19,28 +19,28 @@ public partial class ProjectEdit : ObservableObject
     public string Id { get; set; } = Guid.NewGuid().ToString("D");
 
     [ObservableProperty]
-    private string _name = "";
+    public partial string Name { get; set; } = "";
 
     [ObservableProperty]
-    private string _color = "#2EE59D";
+    public partial string Color { get; set; } = "#2EE59D";
 
     [ObservableProperty]
-    private string _goalText = "";
+    public partial string GoalText { get; set; } = "";
 
     [ObservableProperty]
-    private string _sessionLengthText = "40";
+    public partial string SessionLengthText { get; set; } = "40";
 
     [ObservableProperty]
-    private bool _enabled = true;
+    public partial bool Enabled { get; set; } = true;
 
     [ObservableProperty]
-    private string _priorityText = "0";
+    public partial string PriorityText { get; set; } = "0";
 
     [ObservableProperty]
-    private string _startHourText = "0";
+    public partial string StartHourText { get; set; } = "0";
 
     [ObservableProperty]
-    private ProjectActiveDays _activeDays = ProjectActiveDays.EveryDay;
+    public partial ProjectActiveDays ActiveDays { get; set; } = ProjectActiveDays.EveryDay;
 
     public ObservableCollection<PhraseEdit> Phrases { get; } = [];
 
@@ -131,19 +131,19 @@ public partial class SettingsViewModel : ObservableObject
     public ObservableCollection<ProjectEdit> Projects { get; } = [];
 
     [ObservableProperty]
-    private string _timeAccuracyText = "3";
+    public partial string TimeAccuracyText { get; set; } = "3";
 
     [ObservableProperty]
-    private string _dailyGoalText = "12";
+    public partial string DailyGoalText { get; set; } = "12";
 
     [ObservableProperty]
-    private string _weeklyGoalText = "50";
+    public partial string WeeklyGoalText { get; set; } = "50";
 
     [ObservableProperty]
-    private string _dataFolder = "";
+    public partial string DataFolder { get; set; } = "";
 
     [ObservableProperty]
-    private string _errorText = "";
+    public partial string ErrorText { get; set; } = "";
 
     public bool TrySave()
     {

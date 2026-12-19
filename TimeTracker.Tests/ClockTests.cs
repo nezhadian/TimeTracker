@@ -53,7 +53,7 @@ public class ClockTests : IDisposable
         Assert.Equal(10 * 60 + 5, _clock.SessionElapsedSeconds(start.AddMinutes(12).AddSeconds(5)));
 
         var day = _store.LoadDay(DateOnly.FromDateTime(start.LocalDateTime));
-        var stop = Assert.Single(day.Stops.Where(item => !item.Open));
+        var stop = Assert.Single(day.Stops, item => !item.Open);
         Assert.Equal("pause", stop.Kind);
         Assert.Equal("", stop.Reason);
         Assert.Equal(120, stop.Seconds);
@@ -339,7 +339,7 @@ public class ClockTests : IDisposable
         Assert.Equal(10, _clock.SessionElapsedSeconds(start.AddSeconds(70)));
 
         var day = _store.LoadDay(DateOnly.FromDateTime(start.LocalDateTime));
-        var stop = Assert.Single(day.Stops.Where(item => !item.Open));
+        var stop = Assert.Single(day.Stops, item => !item.Open);
         Assert.Equal("break", stop.Kind);
         Assert.Equal("coffee", stop.Reason);
         Assert.Equal(60, stop.Seconds);
@@ -541,7 +541,7 @@ public class ClockTests : IDisposable
         Assert.True(_clock.IsRunning);
         Assert.Equal(60, _clock.SessionElapsedSeconds(start.AddMinutes(5)));
         var day = _store.LoadDay(DateOnly.FromDateTime(start.LocalDateTime));
-        Assert.Empty(day.Stops.Where(item => !item.Open));
+        Assert.DoesNotContain(day.Stops, item => !item.Open);
         var focus = Assert.Single(day.Slices, item => item.ProjectId == "alpha" && !item.Open);
         Assert.Equal(60, focus.Seconds);
         var credited = Assert.Single(day.Slices, item => item.ProjectId == "beta" && !item.Open);
@@ -559,7 +559,7 @@ public class ClockTests : IDisposable
 
         Assert.Null(_clock.State.Session);
         var day = _store.LoadDay(DateOnly.FromDateTime(start.LocalDateTime));
-        Assert.Empty(day.Stops.Where(item => !item.Open));
+        Assert.DoesNotContain(day.Stops, item => !item.Open);
         var credited = Assert.Single(day.Slices, item => item.ProjectId == "beta");
         Assert.Equal(5 * 60, credited.Seconds);
     }

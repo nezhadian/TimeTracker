@@ -114,154 +114,154 @@ public partial class MainViewModel : ObservableObject
     DateOnly _historyToday;
 
     [ObservableProperty]
-    private Project? _selectedProject;
+    public partial Project? SelectedProject { get; set; }
 
     [ObservableProperty]
-    private string _remainingText = "40:00";
+    public partial string RemainingText { get; set; } = "40:00";
 
     [ObservableProperty]
-    private double _elapsedFraction;
+    public partial double ElapsedFraction { get; set; }
 
     [ObservableProperty]
-    private string _sessionStatus = "";
+    public partial string SessionStatus { get; set; } = "";
 
     [ObservableProperty]
-    private string _primaryGlyph = "\uE768";
+    public partial string PrimaryGlyph { get; set; } = "\uE768";
 
     [ObservableProperty]
-    private string _primaryToolTip = "Start";
+    public partial string PrimaryToolTip { get; set; } = "Start";
 
     [ObservableProperty]
-    private bool _canToggleSession = true;
+    public partial bool CanToggleSession { get; set; } = true;
 
     [ObservableProperty]
-    private bool _showResetButton;
+    public partial bool ShowResetButton { get; set; }
 
     [ObservableProperty]
-    private string _goalCenterText = "12h";
+    public partial string GoalCenterText { get; set; } = "12h";
 
     [ObservableProperty]
-    private string _goalHoursNumber = "12";
+    public partial string GoalHoursNumber { get; set; } = "12";
 
     [ObservableProperty]
-    private string _historyGoalHoursNumber = "12";
+    public partial string HistoryGoalHoursNumber { get; set; } = "12";
 
     [ObservableProperty]
-    private string _completedText = "Completed: 0 hours, 0 minutes";
+    public partial string CompletedText { get; set; } = "Completed: 0 hours, 0 minutes";
 
     [ObservableProperty]
-    private bool _showDailyOverview;
+    public partial bool ShowDailyOverview { get; set; }
 
     [ObservableProperty]
-    private bool _showRingLabels;
+    public partial bool ShowRingLabels { get; set; }
 
     [ObservableProperty]
-    private string _breakMinutesText = "5";
+    public partial string BreakMinutesText { get; set; } = "5";
 
     [ObservableProperty]
-    private string _breakReason = "";
+    public partial string BreakReason { get; set; } = "";
 
     [ObservableProperty]
-    private string _breakRemainingText = "";
+    public partial string BreakRemainingText { get; set; } = "";
 
     [ObservableProperty]
-    private string _breakButtonText = "Start break";
+    public partial string BreakButtonText { get; set; } = "Start break";
 
     [ObservableProperty]
-    private bool _breakFieldsEnabled = true;
+    public partial bool BreakFieldsEnabled { get; set; } = true;
 
     [ObservableProperty]
-    private string _errorText = "";
+    public partial string ErrorText { get; set; } = "";
 
     [ObservableProperty]
-    private bool _showHistory;
+    public partial bool ShowHistory { get; set; }
 
     [ObservableProperty]
-    private bool _showLifeCalendar;
+    public partial bool ShowLifeCalendar { get; set; }
 
     [ObservableProperty]
-    private bool _showProjects;
+    public partial bool ShowProjects { get; set; }
 
     [ObservableProperty]
-    private bool _showDashboard = true;
+    public partial bool ShowDashboard { get; set; } = true;
 
     [ObservableProperty]
-    private bool _showTasks;
+    public partial bool ShowTasks { get; set; }
 
     [ObservableProperty]
-    private Project? _selectedTaskProject;
+    public partial Project? SelectedTaskProject { get; set; }
 
     [ObservableProperty]
-    private string _newTaskTitle = "";
+    public partial string NewTaskTitle { get; set; } = "";
 
     [ObservableProperty]
-    private bool _showJournal;
+    public partial bool ShowJournal { get; set; }
 
     [ObservableProperty]
-    private JournalListItem? _selectedJournalEntry;
+    public partial JournalListItem? SelectedJournalEntry { get; set; }
 
     [ObservableProperty]
-    private string _journalTitle = "";
+    public partial string JournalTitle { get; set; } = "";
 
     [ObservableProperty]
-    private string _journalBody = "";
+    public partial string JournalBody { get; set; } = "";
 
     [ObservableProperty]
-    private bool _hasDashboardCards;
+    public partial bool HasDashboardCards { get; set; }
 
     [ObservableProperty]
-    private ProjectEdit? _selectedProjectEdit;
+    public partial ProjectEdit? SelectedProjectEdit { get; set; }
 
     [ObservableProperty]
-    private string _lifeCalendarSummaryText = "";
+    public partial string LifeCalendarSummaryText { get; set; } = "";
 
     [ObservableProperty]
-    private string _lifeCalendarProgressText = "";
+    public partial string LifeCalendarProgressText { get; set; } = "";
 
     [ObservableProperty]
-    private string _lifeCalendarLegendText = "";
+    public partial string LifeCalendarLegendText { get; set; } = "";
 
     [ObservableProperty]
-    private HistoryDayItem? _selectedHistoryDay;
+    public partial HistoryDayItem? SelectedHistoryDay { get; set; }
 
     [ObservableProperty]
-    private string _historyDateText = "History";
+    public partial string HistoryDateText { get; set; } = "History";
 
     [ObservableProperty]
-    private string _historyYearText = "";
+    public partial string HistoryYearText { get; set; } = "";
 
     [ObservableProperty]
-    private bool _canGoToPreviousHistoryYear;
+    public partial bool CanGoToPreviousHistoryYear { get; set; }
 
     [ObservableProperty]
-    private bool _canGoToNextHistoryYear;
+    public partial bool CanGoToNextHistoryYear { get; set; }
 
     [ObservableProperty]
-    private bool _showHistoryWeek;
+    public partial bool ShowHistoryWeek { get; set; }
 
     [ObservableProperty]
-    private string _historySummaryText = "Select a day to see its log.";
+    public partial string HistorySummaryText { get; set; } = "Select a day to see its log.";
 
     [ObservableProperty]
-    private string _historyWeekGoalLabel = "0/50 hours";
+    public partial string HistoryWeekGoalLabel { get; set; } = "0/50 hours";
 
     [ObservableProperty]
-    private bool _hasHistoryEvents;
+    public partial bool HasHistoryEvents { get; set; }
 
     [ObservableProperty]
-    private bool _showStopHistory;
+    public partial bool ShowStopHistory { get; set; }
 
     [ObservableProperty]
-    private bool _showNotLoggedHistory;
+    public partial bool ShowNotLoggedHistory { get; set; }
 
     [ObservableProperty]
-    private bool _hasNotLoggedEvents;
+    public partial bool HasNotLoggedEvents { get; set; }
 
     [ObservableProperty]
-    private bool _hasHistoryStops;
+    public partial bool HasHistoryStops { get; set; }
 
     [ObservableProperty]
-    private bool _isForceWork;
+    public partial bool IsForceWork { get; set; }
 
     DateTimeOffset _forceWorkUntil;
     DateOnly _overviewDate;
@@ -2331,6 +2331,7 @@ public sealed class SavedReasonItem
 public partial class OverviewProjectItem : ObservableObject
 {
     readonly Action _changed;
+    bool _ready;
 
     public OverviewProjectItem(Project project, bool includeInRing, Action changed)
     {
@@ -2338,7 +2339,8 @@ public partial class OverviewProjectItem : ObservableObject
         Name = project.Name;
         Color = project.Color;
         _changed = changed;
-        _includeInRing = includeInRing;
+        IncludeInRing = includeInRing;
+        _ready = true;
     }
 
     public string Id { get; }
@@ -2346,7 +2348,11 @@ public partial class OverviewProjectItem : ObservableObject
     public string Color { get; }
 
     [ObservableProperty]
-    private bool _includeInRing;
+    public partial bool IncludeInRing { get; set; }
 
-    partial void OnIncludeInRingChanged(bool value) => _changed();
+    partial void OnIncludeInRingChanged(bool value)
+    {
+        if (_ready)
+            _changed();
+    }
 }

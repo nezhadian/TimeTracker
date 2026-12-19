@@ -23,7 +23,7 @@ public sealed partial class GoalRing : UserControl
         new PropertyMetadata(false, (d, _) => ((GoalRing)d).Redraw()));
 
     const double Thickness = 26;
-    const double CornerRadius = 3;
+    const double BandCornerRadius = 3;
     const string TrackHex = "#F3F4F6";
 
     static readonly HashSet<string> TrackColors = new(StringComparer.OrdinalIgnoreCase)
@@ -139,7 +139,7 @@ public sealed partial class GoalRing : UserControl
 
     void AddRoundedBand(Point center, double radius, double start, double sweep, string hex)
     {
-        var geometry = CreateRoundedBand(center, radius, start, sweep, Thickness, CornerRadius);
+        var geometry = CreateRoundedBand(center, radius, start, sweep, Thickness, BandCornerRadius);
         if (geometry is null)
         {
             if (sweep >= Math.PI * 2 - 0.001)

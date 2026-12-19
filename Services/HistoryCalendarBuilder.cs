@@ -40,43 +40,43 @@ public sealed partial class HistoryCalendarDay : ObservableObject
     public string Color { get; init; } = "#64748B";
 
     [ObservableProperty]
-    private string _accessibleName = "";
+    public partial string AccessibleName { get; set; } = "";
 
     [ObservableProperty]
-    private bool _isToday;
+    public partial bool IsToday { get; set; }
 
     [ObservableProperty]
-    private bool _hasLog;
+    public partial bool HasLog { get; set; }
 
     [ObservableProperty]
-    private bool _isSelected;
+    public partial bool IsSelected { get; set; }
 
     [ObservableProperty]
-    private string _foreground = "#1F2937";
+    public partial string Foreground { get; set; } = "#1F2937";
 
     [ObservableProperty]
-    private string _backColor = "#D1D5DB";
+    public partial string BackColor { get; set; } = "#D1D5DB";
 
     [ObservableProperty]
-    private string _fillColor = "#64748B";
+    public partial string FillColor { get; set; } = "#64748B";
 
     [ObservableProperty]
-    private double _fillRatio;
+    public partial double FillRatio { get; set; }
 
     [ObservableProperty]
-    private bool _showFill;
+    public partial bool ShowFill { get; set; }
 
     [ObservableProperty]
-    private bool _showMarkX;
+    public partial bool ShowMarkX { get; set; }
 
     [ObservableProperty]
-    private bool _showTick;
+    public partial bool ShowTick { get; set; }
 
     [ObservableProperty]
-    private string _markColor = "#64748B";
+    public partial string MarkColor { get; set; } = "#64748B";
 
     [ObservableProperty]
-    private string _borderColor = "#64748B";
+    public partial string BorderColor { get; set; } = "#64748B";
 
     public double FillHeight => FillRatio * TileHeight;
 

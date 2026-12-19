@@ -10,13 +10,13 @@ public partial class TaskEdit : ObservableObject
     public string ProjectId { get; set; } = "";
 
     [ObservableProperty]
-    private string _title = "";
+    public partial string Title { get; set; } = "";
 
     [ObservableProperty]
-    private bool _isImportant;
+    public partial bool IsImportant { get; set; }
 
     [ObservableProperty]
-    private bool _isCompleted;
+    public partial bool IsCompleted { get; set; }
 
     public int Order { get; set; }
 

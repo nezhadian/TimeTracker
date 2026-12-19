@@ -20,7 +20,7 @@ public sealed partial class WeekdayChoice : CommunityToolkit.Mvvm.ComponentModel
     public string Label { get; }
 
     [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty]
-    private bool _isChecked;
+    public partial bool IsChecked { get; set; }
 }
 
 public static class ProjectSchedule

@@ -19,7 +19,7 @@ public partial class JournalListItem : ObservableObject
     public string DateText { get; }
 
     [ObservableProperty]
-    private string _title = "";
+    public partial string Title { get; set; } = "";
 
     public string DisplayTitle
     {

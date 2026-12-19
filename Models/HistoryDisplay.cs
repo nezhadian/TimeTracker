@@ -23,19 +23,19 @@ public sealed partial class HistoryEvent : ObservableObject
     public bool CanEdit => !Open && End is not null;
 
     [ObservableProperty]
-    private DateTimeOffset? _end;
+    public partial DateTimeOffset? End { get; set; }
 
     [ObservableProperty]
-    private long _seconds;
+    public partial long Seconds { get; set; }
 
     [ObservableProperty]
-    private string _timeRangeText = "";
+    public partial string TimeRangeText { get; set; } = "";
 
     [ObservableProperty]
-    private string _durationText = "";
+    public partial string DurationText { get; set; } = "";
 
     [ObservableProperty]
-    private string _toolTip = "";
+    public partial string ToolTip { get; set; } = "";
 }
 
 public sealed class HistoryWeekShare
@@ -71,25 +71,25 @@ public sealed partial class HistoryStopTotal : ObservableObject
     public string Color { get; init; } = "#94A3B8";
 
     [ObservableProperty]
-    private long _seconds;
+    public partial long Seconds { get; set; }
 
     [ObservableProperty]
-    private string _durationText = "";
+    public partial string DurationText { get; set; } = "";
 
     [ObservableProperty]
-    private double _share;
+    public partial double Share { get; set; }
 
     [ObservableProperty]
-    private string _detail = "";
+    public partial string Detail { get; set; } = "";
 
     [ObservableProperty]
-    private bool _hasDetail;
+    public partial bool HasDetail { get; set; }
 
     [ObservableProperty]
-    private int _count;
+    public partial int Count { get; set; }
 
     [ObservableProperty]
-    private bool _open;
+    public partial bool Open { get; set; }
 }
 
 public sealed class HistoryDayView
