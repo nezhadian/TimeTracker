@@ -565,6 +565,25 @@ public class ClockTests : IDisposable
     }
 
     [Fact]
+    public void Force_work_lock_survives_a_restart_until_it_ends()
+    {
+        var start = Local(10, 0);
+        _clock.BeginForcedSession(_alpha, 40 * 60, start, TimeStore.NotLoggedReason);
+        var until = start.AddMinutes(5);
+        _clock.SetForceWorkUntil(until, start);
+
+        var restarted = new SessionClock(_store);
+        restarted.Restore(start.AddMinutes(2));
+        Assert.Equal(until, restarted.State.ForceWorkUntil);
+        Assert.True(restarted.IsRunning);
+
+        restarted.SetForceWorkUntil(null, start.AddMinutes(5));
+        var later = new SessionClock(_store);
+        later.Restore(start.AddMinutes(6));
+        Assert.Null(later.State.ForceWorkUntil);
+    }
+
+    [Fact]
     public void Forced_work_on_the_same_project_keeps_the_session_and_logs_the_pause()
     {
         var start = Local(10, 0);

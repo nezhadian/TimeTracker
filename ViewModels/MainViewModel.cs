@@ -311,6 +311,7 @@ public partial class MainViewModel : ObservableObject
     {
         var wasRunning = _store.LoadState().Session?.SliceStart is not null;
         _clock.Restore(DateTimeOffset.Now);
+        RestoreForceWork(DateTimeOffset.Now);
         _store.ImportBreakReasonsFromHistory();
         ReloadProjects();
         ReloadBreakReasons();
@@ -327,7 +328,10 @@ public partial class MainViewModel : ObservableObject
     {
         var now = DateTimeOffset.Now;
         if (IsForceWork && now >= _forceWorkUntil)
+        {
             IsForceWork = false;
+            _clock.SetForceWorkUntil(null, now);
+        }
         var wasActive = IsLive;
         var wasComplete = _clock.IsSessionComplete;
         try
@@ -522,6 +526,7 @@ public partial class MainViewModel : ObservableObject
     {
         _keepDashboardPhrases = false;
         _clock.Restore(DateTimeOffset.Now);
+        RestoreForceWork(DateTimeOffset.Now);
         ReloadProjects();
         ReloadBreakReasons();
         LoadTasks();
@@ -541,6 +546,20 @@ public partial class MainViewModel : ObservableObject
 
     public void RefreshDashboard() => SyncDashboard(TodaySlices(DateTimeOffset.Now), reshuffle: true);
 
+    void RestoreForceWork(DateTimeOffset now)
+    {
+        if (_clock.State.ForceWorkUntil is DateTimeOffset until && now < until)
+        {
+            _forceWorkUntil = until;
+            IsForceWork = true;
+            return;
+        }
+
+        IsForceWork = false;
+        if (_clock.State.ForceWorkUntil is not null)
+            _clock.SetForceWorkUntil(null, now);
+    }
+
     [RelayCommand]
     void StartForceWork(DashboardPhraseCard? card)
     {
@@ -555,6 +574,7 @@ public partial class MainViewModel : ObservableObject
         _clock.BeginForcedSession(project, SessionSeconds(project), now, TimeStore.NotLoggedReason);
         ReloadProjects();
         _forceWorkUntil = now.AddMinutes(5);
+        _clock.SetForceWorkUntil(_forceWorkUntil, now);
         IsForceWork = true;
         Refresh();
         RefreshHistoryAfterLogChange();

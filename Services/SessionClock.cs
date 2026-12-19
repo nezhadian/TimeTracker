@@ -347,6 +347,12 @@ public sealed class SessionClock
         return MakeStop(State.Session, start, now, open: true);
     }
 
+    public void SetForceWorkUntil(DateTimeOffset? until, DateTimeOffset now)
+    {
+        State.ForceWorkUntil = until;
+        Persist(now);
+    }
+
     public void Persist(DateTimeOffset now)
     {
         _store.SaveState(State);

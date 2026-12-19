@@ -29,4 +29,5 @@ public sealed class LiveState
 {
     public LiveSession? Session { get; set; }
     public LiveBreak? Break { get; set; }
+    public DateTimeOffset? ForceWorkUntil { get; set; }
 }
