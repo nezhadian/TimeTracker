@@ -9,7 +9,7 @@ on:
       version:
         description: "Release version without the v prefix"
         required: true
-        default: "1.0.0"
+        default: "2.0.0"
 
 permissions:
   contents: write
@@ -65,6 +65,6 @@ jobs:
           files: TimeTracker-win-x64.zip
           fail_on_unmatched_files: true
           body: |
-            First Windows x64 build of Focus.
+            Windows x64 build of Focus.
 
             Unzip TimeTracker-win-x64.zip and run TimeTracker.exe. No installer is required.
