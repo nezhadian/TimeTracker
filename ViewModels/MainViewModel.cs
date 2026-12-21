@@ -41,7 +41,11 @@ public partial class MainViewModel : ObservableObject
 
     public ObservableCollection<Project> TaskProjects { get; } = [];
 
+    public ObservableCollection<TaskNavItem> TaskNavItems { get; } = [];
+
     public ObservableCollection<TaskEdit> TaskRows { get; } = [];
+
+    public ObservableCollection<TaskEdit> CompletedTaskRows { get; } = [];
 
     public ObservableCollection<JournalListItem> JournalEntries { get; } = [];
 
@@ -189,7 +193,13 @@ public partial class MainViewModel : ObservableObject
     public partial bool ShowTasks { get; set; }
 
     [ObservableProperty]
+    public partial TaskNavItem? SelectedTaskNav { get; set; }
+
+    [ObservableProperty]
     public partial Project? SelectedTaskProject { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasCompletedTasks { get; set; }
 
     [ObservableProperty]
     public partial string NewTaskTitle { get; set; } = "";
@@ -271,7 +281,11 @@ public partial class MainViewModel : ObservableObject
 
     public bool ShowFocus => !ShowHistory && !ShowLifeCalendar && !ShowProjects && !ShowDashboard && !ShowTasks && !ShowJournal;
 
-    public bool HasSelectedTaskProject => SelectedTaskProject is not null;
+    public bool HasSelectedTaskProject => SelectedTaskNav is not null;
+
+    public bool CanAddTask => SelectedTaskNav is { IsAll: false, Project: not null };
+
+    public string TaskPaneTitle => SelectedTaskNav?.Name ?? "";
 
     public bool HasSelectedProjectEdit => SelectedProjectEdit is not null;
 
@@ -402,6 +416,20 @@ public partial class MainViewModel : ObservableObject
         }
 
         Refresh();
+    }
+
+    [RelayCommand]
+    async Task SubmitPauseReason()
+    {
+        if (IsForceWork || _promptingReason || !_clock.IsPaused || _clock.IsBreakActive)
+            return;
+
+        var reason = await AskReasonAsync(endingSession: false, keepPaused: true);
+        if (reason is null)
+            return;
+
+        if (_clock.CommitPauseAndStayPaused(DateTimeOffset.Now, reason.Text, reason.Project, reason.Parts) == ClockAction.Done)
+            Refresh();
     }
 
     [RelayCommand]
@@ -731,9 +759,12 @@ public partial class MainViewModel : ObservableObject
 
     partial void OnJournalBodyChanged(string value) => NoteJournalEdit();
 
-    partial void OnSelectedTaskProjectChanged(Project? value)
+    partial void OnSelectedTaskNavChanged(TaskNavItem? value)
     {
+        SelectedTaskProject = value?.Project;
         OnPropertyChanged(nameof(HasSelectedTaskProject));
+        OnPropertyChanged(nameof(CanAddTask));
+        OnPropertyChanged(nameof(TaskPaneTitle));
         if (_taskLoad > 0)
             return;
         NewTaskTitle = "";
@@ -867,7 +898,7 @@ public partial class MainViewModel : ObservableObject
         Refresh();
     }
 
-    async Task<StopReasonChoice?> AskReasonAsync(bool endingSession, bool startNewSession = false)
+    async Task<StopReasonChoice?> AskReasonAsync(bool endingSession, bool startNewSession = false, bool keepPaused = false)
     {
         if (DialogXamlRoot is null || _promptingReason)
             return null;
@@ -885,8 +916,9 @@ public partial class MainViewModel : ObservableObject
                 stoppedSeconds,
                 _store.ListBreakReasons(),
                 _store.Settings.Projects.Where(project => project.Enabled).ToList(),
-                startNewSession: startNewSession || (!endingSession && _clock.IsSessionComplete),
-                forgetReason: ForgetSavedBreakReason);
+                startNewSession: startNewSession || (!endingSession && !keepPaused && _clock.IsSessionComplete),
+                forgetReason: ForgetSavedBreakReason,
+                keepPaused: keepPaused);
             if (reason is not null)
             {
                 var remembered = false;
@@ -934,16 +966,23 @@ public partial class MainViewModel : ObservableObject
             if (_store.HasDataFolder)
                 _tasks.AddRange(_store.LoadTasks());
 
-            var selectedId = SelectedTaskProject?.Id;
+            var selectedAll = SelectedTaskNav?.IsAll == true;
+            var selectedId = SelectedTaskNav?.Id;
             TaskProjects.Clear();
+            TaskNavItems.Clear();
+            TaskNavItems.Add(TaskNavItem.All);
             foreach (var project in _store.Settings.Projects)
             {
-                if (project.Enabled)
-                    TaskProjects.Add(project);
+                if (!project.Enabled)
+                    continue;
+                TaskProjects.Add(project);
+                TaskNavItems.Add(TaskNavItem.From(project));
             }
 
-            SelectedTaskProject = TaskProjects.FirstOrDefault(project => project.Id == selectedId)
-                ?? TaskProjects.FirstOrDefault();
+            SelectedTaskNav = selectedAll
+                ? TaskNavItem.All
+                : TaskNavItems.FirstOrDefault(item => !item.IsAll && item.Id == selectedId)
+                    ?? TaskNavItem.All;
         }
         finally
         {
@@ -956,15 +995,54 @@ public partial class MainViewModel : ObservableObject
     void FillTaskRows()
     {
         TaskRows.Clear();
-        if (SelectedTaskProject is null)
+        CompletedTaskRows.Clear();
+        HasCompletedTasks = false;
+        if (SelectedTaskNav is null)
             return;
 
-        var projectId = SelectedTaskProject.Id;
-        foreach (var task in _tasks.Where(item => item.ProjectId == projectId)
-                     .OrderBy(item => item.Order)
-                     .ThenBy(item => item.Id, StringComparer.Ordinal))
-            TaskRows.Add(TaskEdit.From(task));
+        foreach (var task in VisibleTasks())
+        {
+            var project = FindTaskProject(task.ProjectId);
+            var row = TaskEdit.From(
+                task,
+                project?.Name ?? "",
+                project?.Color ?? "#9AA0A6",
+                SelectedTaskNav.IsAll);
+            if (task.IsCompleted)
+                CompletedTaskRows.Add(row);
+            else
+                TaskRows.Add(row);
+        }
+
+        HasCompletedTasks = CompletedTaskRows.Count > 0;
     }
+
+    IEnumerable<ProjectTask> VisibleTasks()
+    {
+        if (SelectedTaskNav is null)
+            return [];
+
+        if (!SelectedTaskNav.IsAll)
+        {
+            var projectId = SelectedTaskNav.Id;
+            return _tasks.Where(item => item.ProjectId == projectId)
+                .OrderBy(item => item.Order)
+                .ThenBy(item => item.Id, StringComparer.Ordinal);
+        }
+
+        var order = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (var i = 0; i < TaskProjects.Count; i++)
+            order[TaskProjects[i].Id] = i;
+
+        return _tasks
+            .OrderBy(item => order.TryGetValue(item.ProjectId, out var index) ? index : int.MaxValue)
+            .ThenBy(item => item.Order)
+            .ThenBy(item => item.Id, StringComparer.Ordinal);
+    }
+
+    Project? FindTaskProject(string projectId)
+        => TaskProjects.FirstOrDefault(project => project.Id == projectId)
+            ?? _store.Settings.FindProject(projectId);
 
     public void TryAddTask(string? text)
     {
@@ -988,7 +1066,7 @@ public partial class MainViewModel : ObservableObject
         _tasks.Add(task);
         NewTaskTitle = "";
         if (SelectedTaskProject?.Id == projectId)
-            TaskRows.Add(TaskEdit.From(task));
+            FillTaskRows();
     }
 
     public string CommitTaskTitle(string id, string title)
@@ -1005,7 +1083,7 @@ public partial class MainViewModel : ObservableObject
             NoteTaskDashboardChange();
         }
 
-        var row = TaskRows.FirstOrDefault(item => item.Id == id);
+        var row = FindTaskRow(id);
         if (row is not null && row.Title != title)
             row.Title = title;
         return title;
@@ -1019,7 +1097,7 @@ public partial class MainViewModel : ObservableObject
 
         task.IsImportant = important;
         _store.SaveTask(task);
-        var row = TaskRows.FirstOrDefault(item => item.Id == id);
+        var row = FindTaskRow(id);
         if (row is not null && row.IsImportant != important)
             row.IsImportant = important;
         NoteTaskDashboardChange();
@@ -1033,9 +1111,7 @@ public partial class MainViewModel : ObservableObject
 
         task.IsCompleted = completed;
         _store.SaveTask(task);
-        var row = TaskRows.FirstOrDefault(item => item.Id == id);
-        if (row is not null && row.IsCompleted != completed)
-            row.IsCompleted = completed;
+        FillTaskRows();
         NoteTaskDashboardChange();
     }
 
@@ -1047,7 +1123,7 @@ public partial class MainViewModel : ObservableObject
 
         _store.DeleteTask(row.Id);
         _tasks.RemoveAll(task => task.Id == row.Id);
-        TaskRows.Remove(row);
+        FillTaskRows();
         NoteTaskDashboardChange();
     }
 
@@ -1068,11 +1144,13 @@ public partial class MainViewModel : ObservableObject
             task.Order = updated.Order;
         }
 
-        var row = TaskRows.FirstOrDefault(item => item.Id == taskId);
-        if (row is not null)
-            TaskRows.Remove(row);
+        FillTaskRows();
         NoteTaskDashboardChange();
     }
+
+    TaskEdit? FindTaskRow(string id)
+        => TaskRows.FirstOrDefault(item => item.Id == id)
+            ?? CompletedTaskRows.FirstOrDefault(item => item.Id == id);
 
     int NextTaskOrder(string projectId)
     {
@@ -1207,7 +1285,9 @@ public partial class MainViewModel : ObservableObject
             keep,
             DateTimeOffset.Now.Hour,
             DashboardPhrasePicker.FirstImportantTitles(_tasks),
-            ThresholdSeconds);
+            DashboardPhrasePicker.ProjectsWithOpenTasks(_tasks),
+            ThresholdSeconds,
+            DashboardPhrasePicker.FirstOpenTitles(_tasks));
         if (!reshuffle && SameDashboard(picked))
             return;
 

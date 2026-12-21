@@ -214,6 +214,83 @@ public class ClockTests : IDisposable
     }
 
     [Fact]
+    public void Saving_a_pause_reason_keeps_the_session_stopped_and_resets_the_stop_clock()
+    {
+        var start = Local(10, 0);
+        _clock.StartSession(_alpha, 40 * 60, start);
+        _clock.Pause(start.AddMinutes(1));
+        var savedAt = start.AddMinutes(6);
+
+        Assert.Equal(ClockAction.NeedReason, _clock.CommitPauseAndStayPaused(savedAt, null));
+        Assert.Equal(ClockAction.Done, _clock.CommitPauseAndStayPaused(savedAt, "phone"));
+
+        Assert.True(_clock.IsPaused);
+        Assert.False(_clock.IsRunning);
+        Assert.Equal(60, _clock.SessionElapsedSeconds(savedAt.AddMinutes(2)));
+        Assert.Equal(savedAt, _clock.State.Session!.PauseStart);
+
+        var day = _store.LoadDay(DateOnly.FromDateTime(start.LocalDateTime));
+        var closed = Assert.Single(day.Stops, item => !item.Open);
+        Assert.Equal("phone", closed.Reason);
+        Assert.Equal(5 * 60, closed.Seconds);
+        Assert.Equal(start.AddMinutes(1), closed.Start);
+        Assert.Equal(savedAt, closed.End);
+
+        var open = Assert.Single(day.Stops, item => item.Open);
+        Assert.Equal(savedAt, open.Start);
+        Assert.Equal("", open.Reason);
+        _clock.CatchUp(savedAt.AddSeconds(40));
+        Assert.Equal(40, _clock.CurrentOpenStop(savedAt.AddSeconds(40))!.Seconds);
+        Assert.False(_clock.PauseNeedsReason(savedAt.AddMinutes(2), thresholdSeconds: 180));
+        Assert.True(_clock.PauseNeedsReason(savedAt.AddMinutes(4), thresholdSeconds: 180));
+    }
+
+    [Fact]
+    public void Saving_a_pause_reason_can_split_the_stop_and_credit_another_project()
+    {
+        var start = Local(10, 0);
+        _clock.StartSession(_alpha, 40 * 60, start);
+        _clock.Pause(start.AddMinutes(1));
+        var savedAt = start.AddMinutes(16);
+        var parts = new StopReasonPart[]
+        {
+            new() { Text = "phone", Seconds = 5 * 60 },
+            new() { Text = _beta.Name, Project = _beta, Seconds = 10 * 60 }
+        };
+
+        Assert.Equal(ClockAction.Done, _clock.CommitPauseAndStayPaused(savedAt, null, parts: parts));
+        Assert.True(_clock.IsPaused);
+        Assert.Equal(savedAt, _clock.State.Session!.PauseStart);
+
+        var day = _store.LoadDay(DateOnly.FromDateTime(start.LocalDateTime));
+        var stop = Assert.Single(day.Stops, item => !item.Open);
+        Assert.Equal("phone", stop.Reason);
+        Assert.Equal(5 * 60, stop.Seconds);
+        var credited = Assert.Single(day.Slices, item => item.ProjectId == "beta" && !item.Open);
+        Assert.Equal(10 * 60, credited.Seconds);
+        Assert.Equal(60, _clock.SessionElapsedSeconds(savedAt));
+    }
+
+    [Fact]
+    public void Saving_a_completed_session_reason_keeps_that_session_paused()
+    {
+        var start = Local(8, 0);
+        _clock.StartSession(_alpha, 60, start);
+        _clock.CatchUp(start.AddMinutes(5));
+        var savedAt = start.AddMinutes(5);
+
+        Assert.Equal(ClockAction.Done, _clock.CommitPauseAndStayPaused(savedAt, "done"));
+        Assert.NotNull(_clock.State.Session);
+        Assert.True(_clock.IsPaused);
+        Assert.True(_clock.IsSessionComplete);
+        Assert.Equal(savedAt, _clock.State.Session!.PauseStart);
+
+        var stop = Assert.Single(_store.LoadDay(DateOnly.FromDateTime(start.LocalDateTime)).Stops, item => !item.Open);
+        Assert.Equal("done", stop.Reason);
+        Assert.Equal(4 * 60, stop.Seconds);
+    }
+
+    [Fact]
     public void Resume_splits_one_stop_across_reasons()
     {
         var start = Local(10, 0);

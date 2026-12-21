@@ -115,6 +115,32 @@ public sealed class SessionClock
         return ClockAction.Done;
     }
 
+    public ClockAction CommitPauseAndStayPaused(
+        DateTimeOffset now,
+        string? reason,
+        Project? creditToProject = null,
+        IReadOnlyList<StopReasonPart>? parts = null)
+    {
+        var session = State.Session;
+        if (session?.PauseStart is null || IsBreakActive)
+            return ClockAction.Ignored;
+
+        if (!HasReason(reason, creditToProject, parts))
+            return ClockAction.NeedReason;
+
+        if (creditToProject is null && parts is not { Count: > 0 })
+            session.PauseReason = reason!.Trim();
+        session.ReasonCaptured = true;
+
+        CloseOpenPause(now, creditToProject, parts);
+        session.PauseStart = now;
+        session.PauseKind = "pause";
+        session.PauseReason = "";
+        session.ReasonCaptured = false;
+        Persist(now);
+        return ClockAction.Done;
+    }
+
     public ClockAction EndSession(
         DateTimeOffset now,
         string? reason,

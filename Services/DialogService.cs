@@ -47,7 +47,8 @@ public static class DialogService
         Action<string>? forgetReason = null,
         DateTimeOffset? continueAt = null,
         string? initialReason = null,
-        Project? initialProject = null)
+        Project? initialProject = null,
+        bool keepPaused = false)
     {
         var items = new ObservableCollection<ReasonListItem>();
         var boxes = new List<ComboBox>();
@@ -346,6 +347,7 @@ public static class DialogService
             Content = content,
             PrimaryButtonText = continueAt is not null
                 ? "Apply"
+                : keepPaused ? "Submit"
                 : endingSession ? "End session" : startNewSession ? "Start new session" : "Resume",
             CloseButtonText = continueAt is not null ? "Cancel" : "Stay paused",
             DefaultButton = ContentDialogButton.Primary,

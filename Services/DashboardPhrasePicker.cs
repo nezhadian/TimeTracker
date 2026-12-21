@@ -43,7 +43,9 @@ public static class DashboardPhrasePicker
         IReadOnlyDictionary<string, string>? keepPhrases = null,
         int? hour = null,
         IReadOnlyDictionary<string, string>? importantTitles = null,
-        int accuracySeconds = 0)
+        IReadOnlySet<string>? openTaskProjects = null,
+        int accuracySeconds = 0,
+        IReadOnlyDictionary<string, string>? openTaskTitles = null)
     {
         var date = today ?? DateOnly.FromDateTime(DateTime.Today);
         var clockHour = hour ?? DateTime.Now.Hour;
@@ -61,15 +63,19 @@ public static class DashboardPhrasePicker
             var title = ImportantTitle(project.Id, importantTitles);
             if (!ProjectSchedule.IsStarted(project, clockHour))
                 continue;
-            if (title is null)
-            {
-                var yesterday = workedYesterday?.Contains(project.Id) == true;
-                if (!ProjectSchedule.IsScheduled(project, date, yesterday))
-                    continue;
-            }
 
-            if (ProjectSchedule.ReachedDailyGoal(project, worked, accuracySeconds))
+            var yesterday = workedYesterday?.Contains(project.Id) == true;
+            var scheduled = ProjectSchedule.IsScheduled(project, date, yesterday);
+            if (title is null && !scheduled)
                 continue;
+
+            var reachedGoal = ProjectSchedule.ReachedDailyGoal(project, worked, accuracySeconds);
+            var keepForOpenTask = scheduled && HasOpenTask(project.Id, openTaskProjects, importantTitles);
+            if (!keepForOpenTask && reachedGoal)
+                continue;
+
+            if (reachedGoal)
+                title ??= OpenTitle(project.Id, openTaskTitles);
 
             ranked.Add((project, order, title));
         }
@@ -129,9 +135,55 @@ public static class DashboardPhrasePicker
         return map;
     }
 
-    static string? ImportantTitle(string projectId, IReadOnlyDictionary<string, string>? importantTitles)
+    public static HashSet<string> ProjectsWithOpenTasks(IEnumerable<ProjectTask> tasks)
     {
-        if (importantTitles is null || !importantTitles.TryGetValue(projectId, out var title))
+        var set = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var task in tasks)
+        {
+            if (task.IsCompleted || string.IsNullOrEmpty(task.ProjectId))
+                continue;
+
+            set.Add(task.ProjectId);
+        }
+
+        return set;
+    }
+
+    public static Dictionary<string, string> FirstOpenTitles(IEnumerable<ProjectTask> tasks)
+    {
+        var map = new Dictionary<string, string>();
+        foreach (var task in tasks.OrderBy(item => item.Order).ThenBy(item => item.Id, StringComparer.Ordinal))
+        {
+            if (task.IsCompleted || string.IsNullOrEmpty(task.ProjectId))
+                continue;
+
+            var title = task.Title?.Trim() ?? "";
+            if (title.Length == 0 || map.ContainsKey(task.ProjectId))
+                continue;
+
+            map[task.ProjectId] = title;
+        }
+
+        return map;
+    }
+
+    static bool HasOpenTask(
+        string projectId,
+        IReadOnlySet<string>? openTaskProjects,
+        IReadOnlyDictionary<string, string>? importantTitles)
+    {
+        if (openTaskProjects?.Contains(projectId) == true)
+            return true;
+
+        return ImportantTitle(projectId, importantTitles) is not null;
+    }
+
+    static string? ImportantTitle(string projectId, IReadOnlyDictionary<string, string>? importantTitles)
+        => OpenTitle(projectId, importantTitles);
+
+    static string? OpenTitle(string projectId, IReadOnlyDictionary<string, string>? titles)
+    {
+        if (titles is null || !titles.TryGetValue(projectId, out var title))
             return null;
 
         title = title.Trim();

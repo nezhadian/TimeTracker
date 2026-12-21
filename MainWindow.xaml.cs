@@ -377,7 +377,7 @@ public sealed partial class MainWindow : Window
     {
         while (source is not null)
         {
-            if (source is FrameworkElement { DataContext: Project project })
+            if (source is FrameworkElement { DataContext: TaskNavItem { IsAll: false, Project: Project project } })
                 return project;
             source = VisualTreeHelper.GetParent(source);
         }

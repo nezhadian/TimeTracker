@@ -596,7 +596,6 @@ public class DashboardPhraseTests
         var date = new DateOnly(2026, 12, 18);
         var project = Project("a", "A", enabled: true, "Phrase");
         project.DailyGoalHours = 0;
-        var titles = new Dictionary<string, string> { ["a"] = "Write" };
 
         var atAccuracy = DashboardPhrasePicker.Pick(
             [project],
@@ -604,9 +603,8 @@ public class DashboardPhraseTests
             date,
             new Dictionary<string, long> { ["a"] = 180 },
             hour: 10,
-            importantTitles: titles,
             accuracySeconds: 180);
-        Assert.Equal("Write", Assert.Single(atAccuracy).Phrase);
+        Assert.Equal("Phrase", Assert.Single(atAccuracy).Phrase);
 
         var pastAccuracy = DashboardPhrasePicker.Pick(
             [project],
@@ -614,17 +612,19 @@ public class DashboardPhraseTests
             date,
             new Dictionary<string, long> { ["a"] = 181 },
             hour: 10,
-            importantTitles: titles,
             accuracySeconds: 180);
         Assert.Empty(pastAccuracy);
     }
 
     [Fact]
-    public void Pick_hides_an_important_task_after_the_daily_goal()
+    public void Pick_hides_a_project_after_the_daily_goal_when_every_task_is_completed()
     {
         var project = Project("a", "A", enabled: true, "Phrase");
         project.DailyGoalHours = 1;
-        var titles = new Dictionary<string, string> { ["a"] = "Write" };
+        var tasks = new[]
+        {
+            new ProjectTask { Id = "done", ProjectId = "a", Title = "Write", IsImportant = true, IsCompleted = true, Order = 1 }
+        };
 
         var cards = DashboardPhrasePicker.Pick(
             [project],
@@ -632,9 +632,175 @@ public class DashboardPhraseTests
             new DateOnly(2026, 12, 18),
             new Dictionary<string, long> { ["a"] = 3600 },
             hour: 10,
-            importantTitles: titles);
+            importantTitles: DashboardPhrasePicker.FirstImportantTitles(tasks),
+            openTaskProjects: DashboardPhrasePicker.ProjectsWithOpenTasks(tasks));
 
         Assert.Empty(cards);
+    }
+
+    [Fact]
+    public void Pick_keeps_an_active_day_project_until_its_open_task_is_completed()
+    {
+        var friday = new DateOnly(2026, 12, 18);
+        var project = Project("a", "A", enabled: true, "Phrase");
+        project.DailyGoalHours = 1;
+        project.Priority = 2;
+        var other = Project("b", "B", enabled: true, "Other");
+        other.Priority = 1;
+        other.DailyGoalHours = 2;
+        var tasks = new[]
+        {
+            new ProjectTask { Id = "open", ProjectId = "a", Title = "Write", Order = 1 }
+        };
+        var open = DashboardPhrasePicker.ProjectsWithOpenTasks(tasks);
+        var titles = DashboardPhrasePicker.FirstOpenTitles(tasks);
+
+        var kept = DashboardPhrasePicker.Pick(
+            [other, project],
+            new Random(1),
+            friday,
+            new Dictionary<string, long> { ["a"] = 3600 },
+            hour: 10,
+            openTaskProjects: open,
+            openTaskTitles: titles);
+        Assert.Equal(["b", "a"], kept.Select(card => card.ProjectId).ToArray());
+        Assert.Equal("Write", kept[1].Phrase);
+        Assert.Equal(560, kept[0].Width);
+        Assert.Equal(360, kept[1].Width);
+
+        tasks[0].IsCompleted = true;
+        Assert.Equal(
+            ["b"],
+            DashboardPhrasePicker.Pick(
+                [other, project],
+                new Random(1),
+                friday,
+                new Dictionary<string, long> { ["a"] = 3600 },
+                hour: 10,
+                openTaskProjects: DashboardPhrasePicker.ProjectsWithOpenTasks(tasks)).Select(card => card.ProjectId).ToArray());
+    }
+
+    [Fact]
+    public void Pick_keeps_an_important_task_on_an_active_day_after_the_daily_goal()
+    {
+        var project = Project("a", "A", enabled: true, "Phrase");
+        project.DailyGoalHours = 0;
+        var titles = new Dictionary<string, string> { ["a"] = "Write" };
+
+        var cards = DashboardPhrasePicker.Pick(
+            [project],
+            new Random(1),
+            new DateOnly(2026, 12, 18),
+            new Dictionary<string, long> { ["a"] = 181 },
+            hour: 10,
+            importantTitles: titles,
+            accuracySeconds: 180);
+
+        Assert.Equal("Write", Assert.Single(cards).Phrase);
+    }
+
+    [Fact]
+    public void Pick_still_hides_an_open_task_before_the_start_hour()
+    {
+        var friday = new DateOnly(2026, 12, 18);
+        var project = Project("a", "A", enabled: true, "Phrase");
+        project.StartHour = 8;
+        project.DailyGoalHours = 1;
+        var open = new HashSet<string> { "a" };
+
+        Assert.Empty(DashboardPhrasePicker.Pick(
+            [project],
+            new Random(1),
+            friday,
+            new Dictionary<string, long> { ["a"] = 3600 },
+            hour: 7,
+            openTaskProjects: open));
+        Assert.Equal("a", Assert.Single(DashboardPhrasePicker.Pick(
+            [project],
+            new Random(1),
+            friday,
+            new Dictionary<string, long> { ["a"] = 3600 },
+            hour: 8,
+            openTaskProjects: open)).ProjectId);
+    }
+
+    [Fact]
+    public void Pick_does_not_keep_an_off_day_project_for_a_plain_open_task()
+    {
+        var friday = new DateOnly(2026, 12, 18);
+        var project = Project("a", "A", enabled: true, "Phrase");
+        project.ActiveDays = ProjectActiveDays.Custom;
+        project.CustomWeekdays = [(int)DayOfWeek.Monday];
+        project.DailyGoalHours = 1;
+
+        Assert.Empty(DashboardPhrasePicker.Pick(
+            [project],
+            new Random(1),
+            friday,
+            new Dictionary<string, long> { ["a"] = 10 },
+            hour: 10,
+            openTaskProjects: new HashSet<string> { "a" }));
+    }
+
+    [Fact]
+    public void Pick_hides_an_off_day_important_task_after_the_daily_goal()
+    {
+        var friday = new DateOnly(2026, 12, 18);
+        var project = Project("a", "A", enabled: true, "Phrase");
+        project.ActiveDays = ProjectActiveDays.Custom;
+        project.CustomWeekdays = [(int)DayOfWeek.Monday];
+        project.DailyGoalHours = 1;
+        var titles = new Dictionary<string, string> { ["a"] = "Write" };
+
+        Assert.Equal("Write", Assert.Single(DashboardPhrasePicker.Pick(
+            [project],
+            new Random(1),
+            friday,
+            new Dictionary<string, long> { ["a"] = 10 },
+            hour: 10,
+            importantTitles: titles)).Phrase);
+
+        Assert.Empty(DashboardPhrasePicker.Pick(
+            [project],
+            new Random(1),
+            friday,
+            new Dictionary<string, long> { ["a"] = 3600 },
+            hour: 10,
+            importantTitles: titles));
+    }
+
+    [Fact]
+    public void Pick_uses_the_open_task_title_when_that_task_keeps_the_project_visible()
+    {
+        var friday = new DateOnly(2026, 12, 18);
+        var project = Project("a", "A", enabled: true, "Phrase");
+        project.DailyGoalHours = 1;
+        var tasks = new[]
+        {
+            new ProjectTask { Id = "later", ProjectId = "a", Title = "Later", Order = 2 },
+            new ProjectTask { Id = "first", ProjectId = "a", Title = "  Write the spec  ", Order = 1 },
+            new ProjectTask { Id = "done", ProjectId = "a", Title = "Done", IsCompleted = true, Order = 0 }
+        };
+
+        var underGoal = Assert.Single(DashboardPhrasePicker.Pick(
+            [project],
+            new SequenceRandom(0),
+            friday,
+            new Dictionary<string, long> { ["a"] = 10 },
+            hour: 10,
+            openTaskProjects: DashboardPhrasePicker.ProjectsWithOpenTasks(tasks),
+            openTaskTitles: DashboardPhrasePicker.FirstOpenTitles(tasks)));
+        Assert.Equal("Phrase", underGoal.Phrase);
+
+        var kept = Assert.Single(DashboardPhrasePicker.Pick(
+            [project],
+            new SequenceRandom(0),
+            friday,
+            new Dictionary<string, long> { ["a"] = 3600 },
+            hour: 10,
+            openTaskProjects: DashboardPhrasePicker.ProjectsWithOpenTasks(tasks),
+            openTaskTitles: DashboardPhrasePicker.FirstOpenTitles(tasks)));
+        Assert.Equal("Write the spec", kept.Phrase);
     }
 
     [Fact]
