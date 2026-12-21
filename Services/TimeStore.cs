@@ -19,6 +19,7 @@ public sealed class TimeStore
 
     public string? DataFolder { get; private set; }
     public TrackerSettings Settings { get; private set; } = TrackerSettings.CreateDefault();
+    public bool RememberDataFolder { get; set; } = true;
 
     public bool HasDataFolder => !string.IsNullOrWhiteSpace(DataFolder);
 
@@ -49,7 +50,7 @@ public sealed class TimeStore
 
         Directory.CreateDirectory(path);
         DataFolder = path;
-        if (rememberPath)
+        if (rememberPath && RememberDataFolder)
             WriteDataFolderPath(path);
 
         var existing = ReadSettings(SettingsPath);

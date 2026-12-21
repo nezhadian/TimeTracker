@@ -13,10 +13,18 @@ public static class SingleInstance
     static Mutex? mutex;
     static EventWaitHandle? activate;
     static Window? bound;
+    static string mutexName = MutexName;
+    static string eventName = EventName;
 
-    public static bool Claim()
+    public static bool Claim(string? instanceKey = null)
     {
-        mutex = new Mutex(true, MutexName, out var created);
+        if (!string.IsNullOrWhiteSpace(instanceKey))
+        {
+            mutexName = MutexName + "." + instanceKey.Trim();
+            eventName = EventName + "." + instanceKey.Trim();
+        }
+
+        mutex = new Mutex(true, mutexName, out var created);
         if (!created)
         {
             mutex.Dispose();
@@ -24,7 +32,7 @@ public static class SingleInstance
             return false;
         }
 
-        activate = new EventWaitHandle(false, EventResetMode.AutoReset, EventName);
+        activate = new EventWaitHandle(false, EventResetMode.AutoReset, eventName);
         _ = Task.Run(Listen);
         return true;
     }
@@ -58,7 +66,7 @@ public static class SingleInstance
 
         try
         {
-            using var ev = EventWaitHandle.OpenExisting(EventName);
+            using var ev = EventWaitHandle.OpenExisting(eventName);
             ev.Set();
         }
         catch

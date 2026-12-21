@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using TimeTracker.Models;
 using TimeTracker.Services;
 using TimeTracker.ViewModels;
 using TimeTracker.Views;
@@ -21,7 +22,21 @@ public partial class App : Application
         UnhandledException += OnUnhandled;
 
         var store = new TimeStore();
-        if (!store.TryLoadExistingFolder())
+        if (LaunchArguments.IsFolderOverride)
+        {
+            store.RememberDataFolder = false;
+            try
+            {
+                store.UseFolder(LaunchArguments.DataFolder!, TrackerSettings.CreateDefault(), rememberPath: false);
+            }
+            catch (Exception ex)
+            {
+                NativeMessage.Show(ex.Message);
+                Exit();
+                return;
+            }
+        }
+        else if (!store.TryLoadExistingFolder())
         {
             var setup = new SettingsWindow(store, firstRun: true, activeProjectId: null);
             SingleInstance.Bind(setup);

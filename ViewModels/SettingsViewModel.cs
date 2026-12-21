@@ -335,7 +335,7 @@ public partial class SettingsViewModel : ObservableObject
                 || !string.Equals(_store.DataFolder, folder, StringComparison.OrdinalIgnoreCase);
             var destinationHasHistory = File.Exists(Path.Combine(folder, "settings.json"));
             if (switching)
-                _store.UseFolder(folder, settings, rememberPath: true);
+                _store.UseFolder(folder, settings, rememberPath: _store.RememberDataFolder);
             if (!switching || !destinationHasHistory)
                 _store.SaveSettings(settings);
 
